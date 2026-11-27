@@ -56,6 +56,18 @@
   });
   window.addEventListener('blur',()=>{gesture=null;clearOverlay();});
   document.addEventListener('keydown',e=>{if(e.key!=='Escape'||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))return;if(gesture){const g=gesture;gesture=null;clearOverlay();if(g.surface.hasPointerCapture(g.pointerId))g.surface.releasePointerCapture(g.pointerId);status('Selection cancelled.');}else if(active().length){selected.clear();redrawSelection();status('Selection cleared.');}},false);
-  window.plannerSelection={mode:()=>mode,has:key=>active().some(g=>g.k===key),groups:active,clear:(redraw=true)=>{selected.clear();if(redraw)redrawSelection();},fraction:groupFraction};
+  // Move the selected sections as one rigid set, including any sections locked to them.
+  function translateSelected(primary, v, u, bounds) {
+    const groups=active();
+    if(groups.length<2 || !groups.includes(primary)) return false;
+    const locks=new Set(groups.map(g=>g.lock).filter(Boolean));
+    const all=st.groups.filter(g=>groups.includes(g) || (g.lock && locks.has(g.lock)));
+    let dv=v-primary.v, du=u-primary.u;
+    dv=Math.max(Math.max(...all.map(g=>bounds.minV-g.v)),Math.min(Math.min(...all.map(g=>bounds.maxV-g.v)),dv));
+    du=Math.max(Math.max(...all.map(g=>bounds.minU-g.u)),Math.min(Math.min(...all.map(g=>bounds.maxU-g.u)),du));
+    all.forEach(g=>{g.v+=dv;g.u+=du;});
+    return true;
+  }
+  window.plannerSelection={mode:()=>mode,has:key=>active().some(g=>g.k===key),groups:active,translateSelected,clear:(redraw=true)=>{selected.clear();if(redraw)redrawSelection();},fraction:groupFraction};
   setMode(mode,false);
 })();

@@ -64,3 +64,5 @@ document.addEventListener("keydown", (e) => {
     optModal.hidden ? openOptions() : closeOptions();
   }
 });
+
+$("themeShortcut").addEventListener("click", () => openOptions("general", "optTheme"));

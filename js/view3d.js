@@ -436,7 +436,7 @@
       if (e.button === 0 && !e.shiftKey && window.plannerSelection?.mode() !== 'hand') {
         const target = window.planner3dPick(e.clientX, e.clientY);
         if (target) {
-          window.plannerSelection?.clear(false);
+          if (!(target.t === "g" && window.plannerSelection?.has(target.k))) window.plannerSelection?.clear(false);
           sel = target;
           focusInspector();
           draw(true);
@@ -466,8 +466,12 @@
         const p = floorPoint(e);
         if (!p) return;
         const G = groupDrag.G;
-        G.v = Math.max(-40, Math.min(VMAX + 40, VMAX - p.x + groupDrag.offV));
-        G.u = Math.max(U0 - 40, Math.min(UMAX + 40, p.z + groupDrag.offU));
+        const nv = Math.max(-40, Math.min(VMAX + 40, VMAX - p.x + groupDrag.offV));
+        const nu = Math.max(U0 - 40, Math.min(UMAX + 40, p.z + groupDrag.offU));
+        if (!window.plannerSelection?.translateSelected(G, nv, nu, {minV:-40,maxV:VMAX+40,minU:U0-40,maxU:UMAX+40})) {
+          G.v = nv;
+          G.u = nu;
+        }
         clearTimeout(groupBuildTimer);
         groupBuildTimer = setTimeout(() => build(true), 45);
         return;

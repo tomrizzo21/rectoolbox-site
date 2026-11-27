@@ -17,6 +17,7 @@ const ICON = {
   phase: '<path d="M2 12c2.5-6 5-6 7.5 0s5 6 7.5 0 3.5-4 5-2"/><path d="M2 12c2.5 6 5 6 7.5 0" opacity=".45"/>',
   room: '<path d="M3 20V9l9-5 9 5v11z"/><path d="M8 20v-6h8v6M3 9h18"/>',
   freq: '<path d="M3 20h18M5 16v-3M8 16V8M11 16V5M14 16v-6M17 16v-4M20 16v-2"/>',
+  admin: '<path d="M12 2l8 3v6c0 5-3 8-8 11-5-3-8-6-8-11V5z"/><path d="M9 12l2 2 4-5"/>',
   account: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
   collapse: '<path d="M15 6l-6 6 6 6"/>',
   expand: '<path d="M9 6l6 6-6 6"/>',
@@ -68,6 +69,11 @@ const TOOLS = {
   },
   micdb: { name: "Mic database", tip: "Search mic specs and add mics to your gear", center: ["micdb"], wins: ["micdb", "help"] },
 };
+// Standalone tools can optionally use planner data without depending on a layout.
+const TOOL_GROUPS = [
+  { name: 'Setup planner', keys: ['planner', 'inventory', 'stageplot', 'phase'] },
+  { name: 'Standalone tools', keys: ['guide', 'processing', 'room', 'freq', 'micdb'] },
+];
 /* The tool a window belongs to: the current one if it owns it, else the first that does. */
 function toolOf(id) {
   if (TOOLS[TOOL].wins.includes(id)) return TOOL;
@@ -154,6 +160,7 @@ function switchTool(t) {
   if (TOOL === "room") openRoom();
   if (TOOL === "freq") openFreqChart();
   status(TOOLS[t].name);
+  window.dispatchEvent(new CustomEvent("rt:toolchange", {detail:t}));
 }
 /* Show the planner-only menus and toolbar only in the planner, and mark the active rail button. */
 function applyTool() {
@@ -180,13 +187,15 @@ function initRail() {
   const rail = $("rail");
   rail.innerHTML =
     `<div class="rtools">` +
-    Object.entries(TOOLS)
-      .map(
-        ([k, x]) =>
-          `<button data-tool="${k}" title="${x.name}: ${x.tip}">${svgIcon(k)}<span class="rl">${x.name}</span></button>`,
-      )
+    TOOL_GROUPS.map(group =>
+      `<section class="railGroup" aria-label="${group.name}"><div class="railGroupTitle">${group.name}</div>` +
+      group.keys.map(k => {
+        const x = TOOLS[k];
+        return `<button data-tool="${k}" title="${x.name}: ${x.tip}">${svgIcon(k)}<span class="rl">${x.name}</span></button>`;
+      }).join('') + '</section>'
+    )
       .join("") +
-    `</div><button id="railAccount" class="rfoot">${svgIcon("account")}<span class="rl">Sign in</span></button><button id="railToggle" class="rfoot"></button>`;
+    `</div><button id="railAdmin" class="rfoot" hidden title="Admin dashboard" aria-label="Admin dashboard">${svgIcon("admin")}<span class="rl">Admin</span></button><button id="railAccount" class="rfoot">${svgIcon("account")}<span class="rl">Sign in</span></button><button id="railToggle" class="rfoot"></button>`;
   rail.querySelectorAll("[data-tool]").forEach((b) => (b.onclick = () => switchTool(b.dataset.tool)));
   $("railAccount").onclick = () => account.open(); // js/account.js
   $("railToggle").onclick = () => {

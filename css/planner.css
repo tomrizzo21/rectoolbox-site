@@ -329,10 +329,15 @@ body {
 }
 #rail .rtools {
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 5px;
 }
+#rail .railGroup { display:flex; flex-direction:column; gap:2px; }
+#rail .railGroup + .railGroup { border-top:1px solid var(--chrome-rule, var(--rule)); padding-top:4px; }
+#rail .railGroupTitle { padding:3px 12px 2px; color:var(--chrome-mute, var(--mute)); font-size:11px; font-weight:600; }
 #rail button {
   display: flex;
   align-items: center;
@@ -361,7 +366,7 @@ body {
   color: var(--chrome-accent, var(--mic));
   box-shadow: inset 3px 0 0 var(--chrome-accent, var(--mic));
 }
-#rail.collapsed .rl {
+#rail.collapsed .rl, #rail.collapsed .railGroupTitle {
   display: none;
 }
 #rail .rfoot {
@@ -385,14 +390,15 @@ body {
   grid-row: 5;
 }
 body:not([data-tool="planner"]) [data-planner-only],
-body:not([data-tool="planner"]) #toolbar {
+body:not([data-tool="planner"]) #toolbar,
+body:not([data-tool="planner"]) #workflow {
   display: none;
 }
 @media (max-width: 700px) {
   #rail:not(.collapsed) {
     width: 44px;
   }
-  #rail .rl {
+  #rail .rl, #rail .railGroupTitle {
     display: none;
   }
 }
@@ -611,11 +617,14 @@ body:not([data-tool="planner"]) #toolbar {
   left: 9px;
   right: 9px;
   top: 9px;
+  bottom: 9px;
   display: flex;
+  align-items: flex-start;
   justify-content: space-between;
   pointer-events: none;
   z-index: 6;
 }
+#canvasZoomTools { position: absolute; right: 0; bottom: 0; }
 .canvasToolGroup {
   display: flex;
   gap: 3px;
@@ -1780,6 +1789,11 @@ kbd {
 }
 
 /* Room helper (js/room.js) */
+.rmGraph { display:block; max-width:none; width:100%; height:150px; touch-action:pan-y; cursor:crosshair; }
+.rmGraph:focus-visible { outline:2px solid var(--mic); outline-offset:2px; }
+.rmReadout { min-height:1.4em; }
+.rmCursor { stroke:var(--ink); stroke-width:1; stroke-dasharray:2 3; pointer-events:none; }
+.rmMode.is-active { stroke:var(--ink); stroke-width:4; }
 .rmMode {
   stroke-width: 2;
 }
@@ -2319,3 +2333,53 @@ body.wireDrawing #f {
 [data-win="guide"] .mgCanvasTools > div:has([data-mgv]) {
   display: none;
 }
+
+/* Template chooser uses the existing theme colors and keeps the review inside the dialog. */
+.templateGalleryCards { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:10px; }
+.templateGalleryCard { display:flex; flex-direction:column; align-items:stretch; gap:6px; text-align:left; padding:10px; white-space:normal; }
+.templateGalleryCard svg { width:100%; height:72px; color:var(--mic); background:var(--field); border-radius:3px; }
+.templateGalleryCard[aria-pressed="true"] { outline:2px solid var(--mic); }
+#templateGalleryReview { margin-top:14px; padding:12px; border:1px solid var(--rule); border-radius:4px; }
+
+/* An empty scene has a compact, dismissible-by-action starting point inside the canvas. */
+.plannerEmptyActions { position:absolute; top:68px; left:50%; transform:translateX(-50%); z-index:5; width:min(460px,calc(100% - 24px)); padding:12px; border:1px solid var(--rule); border-radius:5px; background:var(--card); box-shadow:0 4px 18px #0005; }
+.plannerEmptyActions p { margin:5px 0 8px; }
+.plannerEmptyActions .row { flex-wrap:wrap; }
+
+/* Keep workflow controls usable in narrow docked panes. */
+.wc[data-win="space"] .row, .wc[data-win="mics"] .row, .wc[data-win="cables"] .row, .wc[data-win="sound"] .row, .wc[data-win="view"] .row { flex-wrap:wrap; }
+
+/* Keep processing-control explanations visible in rack order; highlight pointer and keyboard focus. */
+.procHelp h3 { margin:0 0 5px; font-size:14px; }
+.procExplanation { padding:6px 8px; border-left:3px solid transparent; border-radius:3px; }
+.procExplanation.is-active { border-left-color:var(--mic); background:var(--card); }
+.procControl.is-active { outline:1px solid var(--mic); outline-offset:2px; border-radius:3px; }
+
+/* EQ illustration and the rack's explanatory note. */
+.procDeviceLower { display:flex; flex-wrap:wrap; align-items:flex-start; gap:10px; }
+.procEqGraph { flex:2 1 380px; min-width:0; }
+.procEqGraph:not([hidden]) { margin-top:10px; }
+.procEqGraph svg { width:100%; height:auto; display:block; }
+.procEqGraph .m { font-size:12px; }
+.procEqGraph[hidden] { display:none; }
+
+.procDeviceFoot { text-align:right; margin-top:10px; }
+
+/* Rack controls: an accessible range input backs each rotary knob or vertical fader. */
+.procDevice { padding:10px 12px; }
+.procControls { gap:10px; margin-top:8px; }
+.procControl { justify-content:flex-start; min-width:90px; gap:3px; }
+.procKnob { position:relative; width:74px; height:74px; border:0; background:transparent; color:var(--mic); cursor:grab; touch-action:none; user-select:none; }
+.procKnob svg { position:absolute; inset:0; width:100%; height:100%; }
+.procKnobScale, .procKnobFill { fill:none; stroke-width:4; stroke-linecap:round; }
+.procKnobScale { stroke:var(--line2); }
+.procKnobFill { stroke:var(--mic); stroke-dasharray:var(--knob-fill, 0) 100; }
+.procKnobFace { position:absolute; inset:20%; border:1px solid var(--line2); border-radius:50%; background:radial-gradient(circle at 35% 25%, var(--card), var(--field)); box-shadow:0 2px 3px #0006; }
+.procKnobNeedle { position:absolute; inset:0; transform:rotate(var(--knob-angle, -150deg)); pointer-events:none; }
+.procKnobNeedle::before { content:''; position:absolute; left:calc(50% - 1px); top:17%; width:2px; height:10px; border-radius:2px; background:var(--ink); }
+.procControl.is-knob output { color:var(--ink); font-size:11px; font-weight:600; text-align:center; max-width:100%; overflow-wrap:anywhere; }
+.procKnobRange { position:absolute; width:1px !important; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.procControl:focus-within { outline:2px solid var(--mic); outline-offset:3px; border-radius:3px; }
+.procFader { display:flex; align-items:center; justify-content:center; width:46px; height:74px; border-radius:4px; background:var(--card); border:1px solid var(--rule); }
+.procFaderRange { writing-mode:vertical-lr; direction:rtl; height:62px; width:24px !important; accent-color:var(--mic); cursor:pointer; }
+.procControl.is-fader output { font-weight:600; color:var(--ink); }

@@ -86,15 +86,39 @@ function modeChart(n) {
     H = 120,
     x = (f) => ((Math.log10(f) - Math.log10(20)) / (Math.log10(top) - Math.log10(20))) * W;
   let g = "";
-  for (const f of [20, 30, 50, 80, 100, 150, 200, 300].filter((f) => f <= top))
+  for (const f of [20, 25, 30, 40, 50, 60, 80, 100, 120, 150, 200, 250, 300].filter((f) => f <= top))
     g += `<line x1="${x(f)}" x2="${x(f)}" y1="0" y2="${H - 14}" class="pcGrid"/><text x="${x(f) + 2}" y="${H - 3}" class="pcAx">${f} Hz</text>`;
   const ht = { axial: 90, tangential: 60, oblique: 35 };
-  for (const m of n.modes)
+  for (const [i, m] of n.modes.entries())
     if (m.f >= 20 && m.f <= top && (m.kind !== "oblique" || m.f <= n.schroeder))
-      g += `<line x1="${x(m.f)}" x2="${x(m.f)}" y1="${H - 14}" y2="${H - 14 - ht[m.kind]}" class="rmMode rm-${m.kind}"/>`;
+      g += `<line x1="${x(m.f)}" x2="${x(m.f)}" y1="${H - 14}" y2="${H - 14 - ht[m.kind]}" class="rmMode rm-${m.kind}" data-mode="${i}"/>`;
   if (n.schroeder <= top)
     g += `<line x1="${x(n.schroeder)}" x2="${x(n.schroeder)}" y1="0" y2="${H - 14}" class="rmSch"/><text x="${x(n.schroeder) + 3}" y="11" class="pcAx">Schroeder ${n.schroeder.toFixed(0)} Hz</text>`;
-  return `<svg viewBox="0 0 ${W} ${H}" class="pcGraph" role="img" aria-label="Room modes from 20 to ${top.toFixed(0)} Hz: tall lines axial, medium tangential, short oblique">${g}</svg>`;
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" class="pcGraph rmGraph" role="slider" tabindex="0" aria-label="Explore room modes by frequency" aria-valuemin="20" aria-valuemax="${top.toFixed(0)}" aria-valuenow="20" aria-valuetext="20 hertz. Use left and right arrows to explore.">${g}<line class="rmCursor" x1="0" x2="0" y1="0" y2="${H-14}" visibility="hidden"/></svg><div class="rmReadout m" aria-live="polite">Move over the chart or use the left and right arrow keys to explore frequencies.</div>`;
+}
+
+function initModeChart(n) {
+  const chart = $('rmOut').querySelector('.rmGraph');
+  if (!chart) return;
+  const readout = $('rmOut').querySelector('.rmReadout'), cursor = chart.querySelector('.rmCursor'), top = Math.min(300, Math.max(120, 2 * n.schroeder));
+  const visible = n.modes.map((mode, index) => ({...mode, index})).filter(m => m.f >= 20 && m.f <= top && (m.kind !== 'oblique' || m.f <= n.schroeder));
+  let position = 0;
+  function show(value) {
+    position = Math.max(0, Math.min(1, value));
+    const hz = 20 * Math.pow(top / 20, position), nearest = visible.reduce((best, m) => !best || Math.abs(Math.log(m.f / hz)) < Math.abs(Math.log(best.f / hz)) ? m : best, null);
+    chart.querySelectorAll('.rmMode.is-active').forEach(line => line.classList.remove('is-active'));
+    const line = nearest && chart.querySelector(`[data-mode="${nearest.index}"]`);
+    if (line) line.classList.add('is-active');
+    cursor.setAttribute('x1', position * 640); cursor.setAttribute('x2', position * 640); cursor.setAttribute('visibility', 'visible');
+    const detail = nearest ? `Nearest mode: ${nearest.f.toFixed(1)} Hz, ${nearest.kind} (${nearest.p}, ${nearest.q}, ${nearest.r}).` : 'No plotted modes in this range.';
+    readout.textContent = `${hz.toFixed(1)} Hz · ${detail}`;
+    chart.setAttribute('aria-valuenow', hz.toFixed(0)); chart.setAttribute('aria-valuetext', readout.textContent);
+  }
+  chart.addEventListener('pointermove', e => { const rect = chart.getBoundingClientRect(); if (rect.width) show((e.clientX - rect.left) / rect.width); });
+  chart.addEventListener('pointerleave', () => { if (document.activeElement !== chart) { cursor.setAttribute('visibility', 'hidden'); chart.querySelectorAll('.rmMode.is-active').forEach(line => line.classList.remove('is-active')); } });
+  chart.addEventListener('focus', () => show(position));
+  chart.addEventListener('blur', () => { if (!chart.matches(':hover')) { cursor.setAttribute('visibility', 'hidden'); chart.querySelectorAll('.rmMode.is-active').forEach(line => line.classList.remove('is-active')); } });
+  chart.addEventListener('keydown', e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); show(position + (e.key === 'ArrowRight' ? .01 : -.01)); } });
 }
 
 /* Mic positions against the room walls that exist. Assumes the stage background's edges are the room's walls. */
@@ -167,6 +191,7 @@ function renderRoom() {
      <div class="card"><span class="m">Volume</span><b>${Math.round(n.V).toLocaleString()} ft³</b><span class="m">${Math.round(n.V * 0.0283168)} m³</span></div></div>
    ${low ? modeChart(n) : ""}
    ${low ? `<p class="m">Tall lines: axial modes (strongest, between two facing surfaces). Medium: tangential. Short: oblique.</p>` : ""}
+   ${low ? `<p class="m"><b>Schroeder frequency (about ${n.schroeder.toFixed(0)} Hz):</b> Below this point, the room can make particular bass notes sound boomy or weak, depending on where you listen. Above it, the room's effect tends to sound more like general echo or reverberation. The change is gradual, and this number is only an estimate${n.openSides.length ? ', especially with open sides' : ''}.</p>` : ""}
    <h4>What to listen for</h4><ul>
    ${n.openSides.length ? `<li>Open: ${n.openSides.join(", ").toLowerCase()}. No resonances build up ${[n.open.L && "along the length", n.open.W && "across the width", n.open.H && "floor to ceiling"].filter(Boolean).join(" or ")}, and sound escapes there.</li>` : ""}
    ${axial.length ? `<li>Lowest axial modes: ${axial.map(modeName).join(", ")}.</li>` : ""}
@@ -175,6 +200,7 @@ function renderRoom() {
    <li>${mostlyOpen ? "Mostly open: the room adds little, so mics can sit further back; wind and outside noise matter more." : n.rt > 1.5 ? "Long ring time: put mics closer to the sources, use more directional patterns and point their dead side at the room." : n.rt < 0.5 ? "Dry room: you can back mics off for a more natural blend." : "Moderate ring time: normal close and section mic distances work."}</li></ul>
    <h4>Mics in this room</h4>${roomMicChecks(L, W, n, surf)}
    <p class="m">Textbook estimate for a rectangular room (Sabine, materials averaged around 500 Hz–1 kHz). Openings, risers, curtains and an audience change it${n.openSides.length ? "; with open sides the ring time is only a rough guide" : ""}.</p>`;
+  initModeChart(n);
 }
 function applyRoomPreset(key) {
   const p = ROOM_PRESETS[key];

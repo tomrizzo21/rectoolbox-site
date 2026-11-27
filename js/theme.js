@@ -3,7 +3,7 @@
    css/planner.css: :root (light), [data-theme="dark"], [data-theme="isu"], and "Match my computer" (no attribute),
    which follows the system's light/dark setting. Setting key "ui.theme": "auto" | "dark" | "light" | "isu". */
 const theme = (() => {
-  const NAMES = { auto: "Match my computer", dark: "Dark", light: "Light", isu: "Illinois State" };
+  const NAMES = { auto: "Match my computer", dark: "Dark", light: "Light", isu: "Red, white and black" };
   function saved() {
     try {
       const rec = JSON.parse(localStorage.getItem("rt-settings-v1") || "null");

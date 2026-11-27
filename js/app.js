@@ -123,6 +123,7 @@ function inv() {
   I.standOwned = I.standOwned || { boom: null, tall: null, short: null };
   I.standAdd = I.standAdd || {};
   I.snakeAdd = I.snakeAdd || {};
+  I.customSnakes = I.customSnakes || {};
   I.ifaceAdd = I.ifaceAdd || {};
   I.photos = I.photos || {};
   I.acc = I.acc || [
@@ -185,7 +186,7 @@ function setMicOwned(k, n) {
 /* "Owned gear": what you have, as opposed to what a layout plans to buy. js/team.js shares it with a team. */
 function ownedGear() {
   const I = inv(),
-    g = { mics: {}, cables: {}, stands: {}, acc: {}, custom: {} };
+    g = { mics: {}, cables: {}, stands: {}, acc: {}, custom: {}, snakes: clone(I.customSnakes) };
   for (const k in MODELS) g.mics[k] = MODELS[k].n || 0;
   for (const L of LENS) g.cables[L] = st.stock[L] || 0;
   for (const k in I.standOwned) g.stands[k] = I.standOwned[k] ?? null;
@@ -198,6 +199,7 @@ function ownedGear() {
 }
 function applyOwnedGear(g) {
   const I = inv();
+  if (g.snakes && typeof g.snakes === "object") I.customSnakes = clone(g.snakes);
   for (const k in g.custom || {}) I.custom[k] = { ...g.custom[k], n: (I.custom[k] && I.custom[k].n) || 0, custom: 1 };
   mergeCustom();
   for (const k in g.mics || {}) setMicOwned(k, Math.max(0, +g.mics[k] || 0));
@@ -257,7 +259,7 @@ const BOXES0 = {
     on: true,
   },
 };
-const VENUE = { horton: { dc: 4.5, label: "Horton" }, ipf: { dc: 7, label: "IPF" }, out: { dc: 0, label: "outdoors" } };
+const VENUE = { horton: { dc: 4.5, label: "hard, reverberant hall" }, ipf: { dc: 7, label: "turf-covered dome" }, out: { dc: 0, label: "outdoors" } };
 
 /* ---------- shapes (local x points the way the group faces) ---------- */
 const SHAPES = {
@@ -311,24 +313,33 @@ function inPoly(P, x, y) {
 }
 const shapeCache = new Map();
 function shapeOf(G) {
+  let base;
   if (G.shape === "custom" && G.poly && G.poly.length > 2) {
     const key = JSON.stringify(G.poly);
     if (!shapeCache.has(key)) {
       const P = G.poly;
       let a = 0;
       for (let i = 0, j = P.length - 1; i < P.length; j = i++) a += P[j][0] * P[i][1] - P[i][0] * P[j][1];
-      shapeCache.set(key, {
-        f: (x, y) => inPoly(P, x, y),
-        au: Math.abs(a) / 2,
-        xmax: Math.max(...P.map((q) => q[0])),
-        out: P,
-      });
+      shapeCache.set(key, { f: (x, y) => inPoly(P, x, y), au: Math.abs(a) / 2, xmax: Math.max(...P.map(q => q[0])), out: P });
     }
-    return shapeCache.get(key);
+    base = shapeCache.get(key);
+  } else {
+    const name = G.shape === "custom" ? "circle" : G.shape;
+    const S_ = SHAPES[name] || SHAPES.circle;
+    base = { f:S_.f, au:S_.au, xmax:S_.xmax, out:outline(SHAPES[name] ? name : "circle") };
   }
-  const S_ = SHAPES[G.shape === "custom" ? "circle" : G.shape] || SHAPES.circle;
-  return { f: S_.f, au: S_.au, xmax: S_.xmax, out: outline(G.shape === "custom" ? "circle" : G.shape) };
+  // On a stage, use the player's front/back and side footprint to stretch the formation.
+  // The transform preserves area, so the requested formation type remains recognizable.
+  if (!st || st.bg?.type !== "stage") return base;
+  const metric=footprintMetric(G), sx=Math.sqrt(Math.max(.36,Math.min(2.78,metric.depth/metric.width))), sy=1/sx;
+  const key=(G.shape||"circle")+"|"+(G.poly?JSON.stringify(G.poly):"")+"|"+sx;
+  if (!formationShapeCache.has(key)) formationShapeCache.set(key, {
+    f:(x,y)=>base.f(x/sx,y/sy), au:base.au, xmax:base.xmax*sx, out:base.out.map(([x,y])=>[x*sx,y*sy])
+  });
+  return formationShapeCache.get(key);
 }
+const formationShapeCache = new Map();
+
 for (const k in SHAPES) {
   let c = 0,
     xm = -9;
@@ -395,7 +406,7 @@ let st,
   sel = null,
   drag = null,
   heatDirty = true;
-const area = (G) => G.n * G.a * PACK;
+const area = (G) => G.n * (st && st.bg?.type === "stage" ? Math.max(4, G.a, footprintMetric(G).area) : G.a) * PACK;
 const scaleK = (G) => Math.sqrt(area(G) / shapeOf(G).au);
 const reqR = (G) => Math.sqrt(area(G) / Math.PI);
 function frame(G) {
@@ -470,6 +481,18 @@ function footprintCells(G) {
   }
   return [...s].sort((a,b)=>a-b);
 }
+const footprintMetricCache = new Map();
+function footprintMetric(G) {
+  const cells=footprintCells(G), key=cells.join(',');
+  if (footprintMetricCache.has(key)) return footprintMetricCache.get(key);
+  let minR=12,maxR=-1,minC=12,maxC=-1;
+  for(const i of cells){const r=Math.floor(i/12),c=i%12;minR=Math.min(minR,r);maxR=Math.max(maxR,r);minC=Math.min(minC,c);maxC=Math.max(maxC,c);}
+  const front=maxR<0 ? 1 : Math.max(1,(6-minR)*.5), back=maxR<0 ? -1 : Math.min(-1,(5-maxR)*.5),
+    left=maxR<0 ? -1 : Math.min(-1,(minC-6)*.5), right=maxR<0 ? 1 : Math.max(1,(maxC-5)*.5);
+  const width=right-left, depth=front-back, result={width,depth,area:width*depth,front,back,left,right};
+  footprintMetricCache.set(key,result);
+  return result;
+}
 function footprintEdges(G) {
   const cells=new Set(footprintCells(G)), out=[];
   for(const i of cells) { const r=Math.floor(i/12),c=i%12, top=(6-r)*.5, left=(c-6)*.5;
@@ -480,15 +503,15 @@ function footprintEdges(G) {
   } return out;
 }
 function peopleLocal(G) {
-  const key = G.shape + "|" + G.n + "|" + G.a + "|" + (G.poly ? JSON.stringify(G.poly).length + ":" + G.poly[0] : "");
+  const key = G.shape + "|" + G.n + "|" + G.a + "|" + (st?.bg?.type === "stage" ? footprintCells(G).join(",") : "") + "|" + (G.poly ? JSON.stringify(G.poly) : "");
   if (pcache.has(key)) return pcache.get(key);
   const k = scaleK(G),
     f = shapeOf(G).f;
-  let p = Math.sqrt(G.a * PACK) * 0.95,
+  let p = Math.sqrt(area(G) / Math.max(1, G.n)) * 0.95,
     pts = [];
   for (let t = 0; t < 14; t++) {
     pts = [];
-    const R = 3 * k;
+    const R = Math.max(3, ...shapeOf(G).out.flatMap(([x,y])=>[Math.abs(x),Math.abs(y)])) * k;
     for (let x = -R; x <= R; x += p)
       for (let y = -R; y <= R; y += p) {
         const xo = x + (Math.round(y / p) & 1 ? p / 2 : 0);
@@ -1327,7 +1350,7 @@ function solve(o) {
       len: 0,
       cross: 0,
     };
-  for (const id of ["b24", "b20", "eth"]) {
+  for (const id of Object.keys(B)) {
     const b = B[id];
     if (!b.on) {
       res.boxUp[id] = null;
@@ -1359,9 +1382,11 @@ function solve(o) {
     if (best && !best.fits)
       res.warn.push(`${esc(b.name)}: its ${b.trunk} ft trunk can't reach (${best.need} ft needed)`);
   }
-  const boxOK = (id) => {
+  const boxOK = (id, seen = new Set()) => {
+    if (!B[id] || seen.has(id)) return false;
+    seen.add(id);
     const u = B[id].on && res.boxUp[id];
-    return !!(u && u.fits && (u.u === "desk" || boxOK(u.u)));
+    return !!(u && u.fits && (u.u === "desk" || boxOK(u.u, seen)));
   };
   const cand = (m) => {
     const p = micPos(m),
@@ -1373,7 +1398,7 @@ function solve(o) {
       // Same slack as smart route: 8 % on a path with bends, 12 % on a straight run.
       return [{ t: m.wire.to, need: Math.round(polyLen(pts) * (m.wire.via.length ? 1.08 : 1.12) + m.h + 2), ch, x: 0, pts, wired: true }];
     }
-    for (const t of m.route === "auto" ? ["desk", "b24", "b20", "eth"] : [m.route]) {
+    for (const t of m.route === "auto" ? ["desk", ...Object.keys(B)] : [m.route]) {
       if (t !== "desk" && !B[t].on) continue;
       if (m.route === "auto" && t !== "desk" && !boxOK(t)) continue;
       const tp = t === "desk" ? desk : B[t];
@@ -1395,7 +1420,7 @@ function solve(o) {
       const stock = stockAvail(),
         used = Object.fromEntries(LENS.map((l) => [l, 0])),
         mic = {},
-        load = { b24: 0, b20: 0, eth: 0 };
+        load = Object.fromEntries(Object.keys(B).map(id => [id, 0]));
       let fail = 0,
         len = 0,
         pieces = 0,
@@ -1468,9 +1493,13 @@ function solve(o) {
     res.bought[L] = Math.max(0, -res.left[L]);
   }
   const load_ = bestRun.load;
-  for (const id of ["eth", "b20"]) {
-    const u = res.boxUp[id];
-    if (u && u.u !== "desk" && load_[id] > 0) load_[u.u] += load_[id];
+  // Carry each box's direct mic load through its upstream chain, once per box.
+  const ownLoad = { ...load_ };
+  for (const id of Object.keys(B)) {
+    let upstream = res.boxUp[id]?.u; const seen = new Set([id]);
+    while (upstream && upstream !== "desk" && B[upstream] && !seen.has(upstream)) {
+      seen.add(upstream); load_[upstream] += ownLoad[id] || 0; upstream = res.boxUp[upstream]?.u;
+    }
   }
   for (const id in load_)
     if (B[id].on && load_[id] > B[id].cap)
@@ -1495,7 +1524,7 @@ function solve(o) {
     const r = res.mic[m.id];
     res.cross += segHits(r.pts, micPos(m), r.t === "desk" ? desk : B[r.t]);
   }
-  for (const id of ["b24", "b20", "eth"]) {
+  for (const id of Object.keys(B)) {
     const u = res.boxUp[id];
     if (!u) continue;
     res.cross += segHits(u.pts, B[id], u.u === "desk" ? desk : B[u.u]);
@@ -1777,7 +1806,7 @@ function smart(mode) {
       bl = LENS.filter((L) => r.bought[L]).map((L) => `${r.bought[L]} × ${L} ft`),
       used = keys.filter((k) => st.boxes[k].on).map((k) => st.boxes[k].short);
     $("smartSt").textContent =
-      `${{ clean: "Cleanest", short: "Shortest" }[mode]}${stockOnly ? ", stock only" : ""}${noX ? ", no cables under players" : ""}: ${r.len} ft of XLR in ${r.pieces} pieces · boxes used: ${used.length ? used.join(", ") : "none"} · ${r.cross} run${r.cross === 1 ? "" : "s"} through a group${bl.length ? " · buy " + bl.join(", ") : ""}${r.fail ? ` · ${r.fail} mic${r.fail === 1 ? "" : "s"} still can't reach (short by ${r.short} ft of run)` : ""}${
+      `${{ clean: "Cleanest", short: "Shortest" }[mode]}${stockOnly ? ", owned cables only" : ""}${noX ? ", no cables under players" : ""}: ${r.len} ft of XLR in ${r.pieces} pieces · boxes used: ${used.length ? used.join(", ") : "none"} · ${r.cross} run${r.cross === 1 ? "" : "s"} through a group${bl.length ? " · buy " + bl.join(", ") : ""}${r.fail ? ` · ${r.fail} mic${r.fail === 1 ? "" : "s"} still can't reach (short by ${r.short} ft of run)` : ""}${
         drawn.length
           ? rewire
             ? ` · ${drawn.length} hand-drawn cable${drawn.length === 1 ? "" : "s"} re-routed`
@@ -2802,7 +2831,7 @@ function draw(light) {
         hit.dataset.wire = "m:" + m.id; // click to select the cable (js/wiredraw.js)
         hit.dataset.tip = `XLR · ${esc(micName(m))} → ${r.t === "desk" ? "desk" : esc(st.boxes[r.t].name)}${r.wired ? " · hand-drawn" : ""}<br>${r.cabs.map(cabTxt).join(" | ")} · ${r.need} ft needed`;
       }
-      for (const id of ["b24", "b20", "eth"]) {
+      for (const id of Object.keys(st.boxes)) {
         const b = st.boxes[id],
           u = res.boxUp[id];
         if (!b.on || !u) continue;
@@ -2848,7 +2877,7 @@ function draw(light) {
         }
         hit.dataset.tip = `Snake trunk · ${esc(b.name)} (${b.trunk} ft) → ${u.u === "desk" ? "desk" : esc(st.boxes[u.u].name)}<br>${u.need} ft needed${u.fits ? "" : ", too short"} · carries ${res.load[id]} ch`;
       }
-      for (const id of ["b24", "b20", "eth"]) {
+      for (const id of Object.keys(st.boxes)) {
         const b = st.boxes[id];
         if (!b.on) continue;
         const g = el("g", { style: "cursor:grab", "data-up": `${X(b.v)} ${Y(b.u)}` }, gX);
@@ -2995,13 +3024,13 @@ function draw(light) {
 /* ---------- side panels ---------- */
 const used = (model) => st.mics.filter((m) => m.model === model).length;
 function renderSide() {
-  // "Stock only" and "No cables under players" are the checkboxes above this list (one control per setting).
+  // "Use owned cables only" and "No cables under players" are the checkboxes above this list (one control per setting).
   let h = "";
   h += `<table><tr><th>XLR</th><th>Owned</th><th>Used</th><th>${st.buy ? "Buy" : "Left"}</th></tr>`;
   for (const L of LENS)
     h += `<tr><td>${L} ft</td><td><input type="number" min="0" step="1" data-st="${L}" value="${st.stock[L] || 0}" aria-label="${L} ft cables owned" class="w56"></td><td>${res.used[L]}</td><td class="${res.bought[L] ? "warn" : ""}">${st.buy ? res.bought[L] : Math.max(0, res.left[L])}</td></tr>`;
   h += `</table><div class="m">${res.len} ft of XLR in ${res.pieces} pieces · ${res.cross} run${res.cross === 1 ? "" : "s"} through a group</div><div class="mt8">`;
-  for (const id of ["b24", "b20", "eth"]) {
+  for (const id of Object.keys(st.boxes)) {
     const b = st.boxes[id],
       u = res.boxUp[id];
     h += `<div class="row"><label><input type="checkbox" data-box="${id}" ${b.on ? "checked" : ""}> ${esc(b.name)}</label><span class="m">${b.on ? `${res.load[id]}/${b.cap} ch${u ? ` · trunk ${u.need}/${b.trunk} ft` : ""}` : "not used"}</span></div>`;
@@ -3216,8 +3245,10 @@ function renderSel() {
       return renderSel();
     }
     const mic = st.mics.filter((m) => m.g === G.k),
+      spareMic = Object.keys(MODELS).some((k) => used(k) < avail(k) && MODELS[k].pat !== "xy"),
       near = soundAt({ v: G.v, u: G.u });
     b.innerHTML = `<div class="b6">${esc(G.l)}</div><div class="m">${where(G)}</div>
+  <div class="row"><button id="eMic" ${spareMic ? "" : "disabled"}>Add a mic to this section</button><button data-next="locker">Mic locker…</button></div>${spareMic ? "" : '<p class="m">No spare mics are available. Open the mic locker to review your inventory.</p>'}
   <div class="row"><span>Players</span><input type="number" id="eN" min="1" step="1" value="${esc(G.n)}"></div>
   <div class="row"><span>Sq ft per player</span><input type="number" id="eA" min="4" max="80" step="1" value="${G.a}"></div>
   <div class="row"><span>Shape</span><select id="eS">${Object.keys(SHAPES)
@@ -3266,7 +3297,7 @@ function renderSel() {
     .filter((x) => !memberKeys(G.k).includes(x.k))
     .map((x) => opt(x.k, "", x.l))
     .join("")}</select><button id="eComb">Combine (share one mic)</button></div></div>
-  <div id="eErr" class="err"></div><div class="row"><button id="eMic">Add a mic to this section</button><button id="eFace">Face the director</button><button id="eDelG">Delete section</button></div>`;
+  <div id="eErr" class="err"></div><div class="row"><button id="eFace">Face the director</button><button id="eDelG">Delete section</button></div>`;
     $("eDelG").onclick = () => {
       if (!confirm(`Delete ${G.l}? Its mics go back to the locker.`)) return;
       const lk = G.lock,
@@ -3373,6 +3404,7 @@ function renderSel() {
       resizeGroup(G, a);
       heatDirty = true;
       draw();
+      window.refreshPlannerScene3d?.();
     };
     $("eN").onchange = upd;
     $("eA").onchange = upd;
@@ -3394,6 +3426,7 @@ function renderSel() {
         }
       heatDirty = true;
       draw();
+      window.refreshPlannerScene3d?.();
     };
     $("eFreeRotation").onchange = () => { setGroupFreeRotation(G, $("eFreeRotation").checked); heatDirty = true; draw(true); window.refreshPlannerScene3d?.(); };
     $("eR").oninput = () => {
@@ -3461,6 +3494,7 @@ function renderSel() {
       .join("");
     const pats = M.pats && M.pats.length > 1 ? M.pats : [M.pat === "xy" ? "cardioid" : M.pat];
     b.innerHTML = `<div class="b6">${esc(micName(m))}</div><div class="m">${where(p)}</div>
+  <div class="row"><button data-next="sound" ${m.g ? "" : "disabled"}>Compare section sound…</button><button data-next="cabling">Cabling…</button></div>${m.g ? "" : '<p class="m">Attach this mic to a section to compare its sound.</p>'}
   <div class="row"><span>Mic</span><select id="mM">${models}</select><button data-info="${esc(m.model)}" title="Mic info">ⓘ Info</button></div>
   <div class="row"><span>Pattern</span><select id="mP" ${M.pats && M.pats.length > 1 ? "" : "disabled"}>${pats.map((x) => opt(x, m.pat)).join("")}</select>${M.pat === "xy" ? '<span class="m">XY: two cardioids at ±45°</span>' : ""}</div>
   <div class="row"><span>Aim</span><select id="mA">${opt("auto", m.aim === "auto" ? "auto" : "man", "At its section")}${opt("man", m.aim === "auto" ? "auto" : "man", "Manual")}</select><input type="range" id="mR" min="-180" max="180" step="5" value="${Math.round(micAim(m))}" ${m.aim === "auto" ? "disabled" : ""} aria-label="Aim angle"></div>
@@ -3468,11 +3502,7 @@ function renderSel() {
   <div class="row"><span>Pattern reach</span><input type="range" id="mReach" min="5" max="60" step="1" value="${m.reach || 20}" aria-label="Pattern reach in feet"><span class="m" id="mReachV">${m.reach || 20} ft</span></div>
   <div class="row"><span></span><label title="Draws the pattern larger for more sensitive mics. Sensitivity changes output level, not the ratio of wanted sound to bleed."><input type="checkbox" id="mSens" ${m.sscale === false ? "" : "checked"}> Scale by sensitivity (${sensOf(m.model)} mV/Pa → ${sensScale(m.model).toFixed(2)}×)</label></div>
   <div class="row"><span>Attached to</span><select id="mG" aria-label="Section this mic moves with">${opt("", m.g || "", "Nothing (free-standing)")}${st.groups.map((x) => opt(x.k, m.g || "", x.l)).join("")}</select></div>
-  <div class="row"><span>Plug into</span><select id="mT">${m.wire ? "" : opt("auto", m.route, "Nearest that fits")}${opt("desk", m.wire ? m.wire.to : m.route, "Desk")}${[
-    "b24",
-    "b20",
-    "eth",
-  ]
+  <div class="row"><span>Plug into</span><select id="mT">${m.wire ? "" : opt("auto", m.route, "Nearest that fits")}${opt("desk", m.wire ? m.wire.to : m.route, "Desk")}${Object.keys(st.boxes)
     .filter((i) => st.boxes[i].on)
     .map((i) => opt(i, m.wire ? m.wire.to : m.route, st.boxes[i].name))
     .join("")}</select></div>
@@ -3551,7 +3581,7 @@ function renderSel() {
       .join("");
     b.innerHTML = `<div class="b6">Sound meter</div><div class="m">${where(mt)}</div>
   <div style="font-size:22px;font-weight:600;margin:4px 0">~${dB(r.tot).toFixed(0)} dB direct</div><div class="m">~${dB(rRoom.tot).toFixed(0)} dB including the room · ${VENUE[$("venue").value].label}, everyone at fortissimo</div>
-  <div class="m mt4">The badge shows direct sound because that's what changes from spot to spot. ${$("venue").value === "horton" ? "In Horton the reverberant room level is nearly the same everywhere, so the total barely moves." : ""}</div>
+  <div class="m mt4">The badge shows direct sound because that's what changes from spot to spot. ${$("venue").value === "horton" ? "In a hard, reverberant hall the room level is nearly the same everywhere, so the total barely moves." : ""}</div>
   ${specHTML(r.bands, 46, "meter")}<table class="mt8"><tr><th>Loudest here</th><th></th></tr>${rows}</table><div class="row"><button id="eDel">Remove meter</button></div>`;
     $("eDel").onclick = () => {
       st.meters = st.meters.filter((x) => x !== mt);
@@ -3599,7 +3629,7 @@ function renderSel() {
     .map((x) => opt(x, B.wire ? B.wire.to : B.up, x === "desk" ? "Desk" : st.boxes[x].name))
     .join("")}</select></div>
   ${wireRow(B.wire, "b")}
-  <div class="m">${res.load[sel.k]}/${B.cap} channels · trunk ${u ? u.need : "–"} of ${B.trunk} ft</div>`;
+  <div class="m">${res.load[sel.k]}/${B.cap} input channels${B.returns != null ? ` · ${B.returns} returns (not routed)` : ""} · trunk ${u ? u.need : "–"} of ${B.trunk} ft</div>`;
     $("bU").onchange = () => {
       if (B.wire) B.wire.to = $("bU").value;
       else B.up = $("bU").value;
@@ -3771,6 +3801,24 @@ function renderStats() {
     .join(" · ")}</div>`;
   $("tStats").innerHTML = h;
 }
+/* A custom snake definition is inventory; each scene can place one copy independently. */
+function addCustomSnake(name, inputs, returns, trunk) {
+  name = String(name || "").trim();
+  if (!name || name.length > 80 || !Number.isInteger(inputs) || inputs < 1 || inputs > 128 || !Number.isInteger(returns) || returns < 0 || returns > 64 || !Number.isFinite(trunk) || trunk <= 0 || trunk > 1000)
+    throw Error("Enter a name, 1–128 inputs, 0–64 returns and a length between 0 and 1,000 ft.");
+  const id = "snake-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 9);
+  inv().customSnakes[id] = { name, inputs, returns, trunk };
+  return id;
+}
+function placeCustomSnake(id) {
+  const entry = inv().customSnakes[id];
+  if (!entry) throw Error("That snake is no longer in inventory.");
+  if (st.boxes[id]) { st.boxes[id].on = true; return; }
+  const B = bgDims();
+  st.boxes[id] = { name: entry.name, short: `${entry.inputs}/${entry.returns}`, trunk: entry.trunk, cap: entry.inputs,
+    returns: entry.returns, v: B.type === "field" ? 105 : B.type === "stage" ? B.front + B.d/2 : B.d/2,
+    u: B.type === "field" ? 88 : B.w/2, up: "auto", ups: ["desk"], on: true, custom: true };
+}
 function renderInv() {
   const AS = addedSummary(),
     I = inv();
@@ -3791,7 +3839,7 @@ function renderInv() {
  <div class="card"><span class="m">XLR used</span><b>${res.len} ft</b><span class="m">${res.pieces} pieces</span></div><div class="card"><span class="m">Stands needed</span><b>${need.boom + need.tall + need.short}</b><span class="m">${need.boom} boom · ${need.tall} tall · ${need.short} short</span></div></div>`;
   h += `<h4>Shopping list</h4>${AS.length ? `<div>${AS.map((x) => "• " + x).join("<br>")}</div><p class="m">Items you added in the Gear tabs.</p>` : `<p class="m">Nothing added yet. Use the + buttons in the Gear tabs to plan purchases.</p>`}`;
   if (auto.length)
-    h += `<div class="${st.buy ? "" : "warn"}">${st.buy ? "The router also wants" : "Still short for this layout"}: ${auto.join(", ")} (about $${LENS.reduce((a, L) => a + res.bought[L] * cost[L], 0)} at budget-brand prices)${st.buy ? "" : ". Add them in the Cables inv. tab or turn off Stock only."}</div>`;
+    h += `<div class="${st.buy ? "" : "warn"}">${st.buy ? "The router also wants" : "Still short for this layout"}: ${auto.join(", ")} (about $${LENS.reduce((a, L) => a + res.bought[L] * cost[L], 0)} at budget-brand prices)${st.buy ? "" : ". Add them in the Cables inv. tab or turn off “Use owned cables only”."}</div>`;
   if (!st.buy && res.fail) {
     const r2 = solve({ buy: true }),
       b2 = LENS.filter((L) => r2.bought[L]);
@@ -3882,7 +3930,7 @@ sv.addEventListener("pointerdown", (e) => {
   if (!g) return;
   const t = g.dataset.t,
     k = g.dataset.k;
-  if (e.button === 0) window.plannerSelection?.clear(false);
+  if (e.button === 0 && !(t === "g" && window.plannerSelection?.has(k))) window.plannerSelection?.clear(false);
   sel = { t, k };
   focusInspector();
   const p = svgPt(e),
@@ -3973,6 +4021,8 @@ sv.addEventListener("pointermove", (e) => {
       const G = gOf(o.g);
       o.dv = nv - G.v;
       o.du = nu - G.u;
+    } else if (drag.t === "g" && window.plannerSelection?.translateSelected(o, nv, nu, {minV:0,maxV:VMAX,minU:U0,maxU:UMAX})) {
+      // All selected sections (and their locked companions) moved together.
     } else if (drag.t === "g" && o.lock) {
       const dv = nv - o.v,
         du = nu - o.u;
@@ -4323,7 +4373,7 @@ function drawPhase() {
 function renderLists() {
   $("secList").innerHTML = st.groups.map(G => `<div class="secrow" data-side-section="${esc(G.k)}"><span class="sw" style="background:${KIND[G.kind].c}"></span>${esc(G.l)}<span class="m mla">${G.n}</span></div>`).join('');
   $('secList').querySelectorAll('[data-side-section]').forEach(row => row.onclick = () => { sel={t:'g',k:row.dataset.sideSection}; showWin('inspector'); draw(true); });
-  $("instrumentGrid").innerHTML = '<p class="m">Edit formation and spacing here. Player footprint is the space occupied by one person and their instrument.</p><div class="instrumentScrollTop" aria-label="Scroll instrumentation columns"><div></div></div><div class="tw"><table><thead><tr><th>Remove</th><th>Section</th><th>Players</th><th>Sq ft / player</th><th>Formation</th><th>Player footprint</th></tr></thead><tbody>' + st.groups
+  $("instrumentGrid").innerHTML = '<details class="panelHelp"><summary aria-label="Instrumentation grid help">ⓘ Help</summary><p class="m">Edit formation and spacing here. Player footprint is the space occupied by one person and their instrument.</p></details><div class="instrumentScrollTop" aria-label="Scroll instrumentation columns"><div></div></div><div class="tw"><table><thead><tr><th>Remove</th><th>Section</th><th>Players</th><th>Sq ft / player</th><th>Formation</th><th>Player footprint</th></tr></thead><tbody>' + st.groups
     .map(
       (G) =>
         `<tr data-sk="${esc(G.k)}"><td><button class="hb" data-section-delete="${esc(G.k)}" aria-label="Delete ${esc(G.l)}">✕</button></td><td><button class="hb" data-section-select="${esc(G.k)}" title="Select this section">${esc(G.l)}</button></td><td><input type="number" min="1" step="1" value="${G.n}" data-section-count="${esc(G.k)}" aria-label="${esc(G.l)} players" class="w56"></td><td><input type="number" min="4" max="80" step="1" value="${G.a}" data-section-area="${esc(G.k)}" aria-label="${esc(G.l)} square feet per player" class="w56"></td><td><select data-section-shape="${esc(G.k)}" aria-label="${esc(G.l)} shape">${Object.keys(SHAPES).map(s => opt(s,G.shape,SHAPES[s].label)).join('')}</select></td><td><button data-foot-edit="${esc(G.k)}" aria-label="Edit ${esc(G.l)} player footprint">Edit footprint…</button></td></tr>`,
@@ -4348,7 +4398,7 @@ function renderLists() {
       const old = shapeOf(g).xmax * scaleK(g); g.shape = input.value; const next = shapeOf(g).xmax * scaleK(g);
       st.mics.filter(m => m.g === g.k).forEach(m => { const length = Math.hypot(m.dv,m.du) || 1, ratio = Math.max(2,length-old+next)/length; m.dv *= ratio; m.du *= ratio; });
     }
-    heatDirty = true; draw();
+    heatDirty = true; draw(); window.refreshPlannerScene3d?.();
   });
   $('instrumentGrid').querySelectorAll('[data-foot-edit]').forEach(b => b.onclick = () => openFootprintEditor(b.dataset.footEdit));
   const topScroll=$('instrumentGrid').querySelector('.instrumentScrollTop'), tableScroll=$('instrumentGrid').querySelector('.tw');
@@ -4493,7 +4543,16 @@ function renderInvTabs() {
   k_ += `<table><tr><th>Item</th><th>Owned</th><th>Added</th><th>In use</th></tr>`;
   for (const id in SNK)
     k_ += `<tr><td>${SNK[id][0]}${!I.starterPackage && SNK[id][1] ? ` <span class="m">${SNK[id][1]}</span>` : ""}</td><td>${I.starterPackage ? 0 : 1}</td><td>${qtyCtl("snakeAdd|" + id, I.snakeAdd[id])}</td><td>${st.boxes[id].on ? `yes, ${res_.load[id]}/${st.boxes[id].cap} ch` : "no"}</td></tr>`;
-  $("ivSnakes").innerHTML = k_ + "</table>";
+  for (const [id, snake] of Object.entries(I.customSnakes)) {
+    const box = st.boxes[id];
+    k_ += `<tr><td>${esc(snake.name)} · ${snake.inputs} in / ${snake.returns} returns · ${snake.trunk} ft</td><td>1</td><td>—</td><td>${box?.on ? `${res_.load[id] || 0}/${box.cap} inputs` : `<button data-place-custom-snake="${esc(id)}">Add to scene</button>`}</td></tr>`;
+  }
+  $("ivSnakes").innerHTML = k_ + `</table><h4>Add a snake</h4><div class="row"><label>Name <input id="snakeName" maxlength="80" aria-label="Snake name"></label><label>Mic inputs <input id="snakeInputs" type="number" min="1" max="128" value="16" class="w56" aria-label="Snake mic inputs"></label><label>Stage returns <input id="snakeReturns" type="number" min="0" max="64" value="4" class="w56" aria-label="Snake stage returns"></label><label>Length ft <input id="snakeLength" type="number" min="1" max="1000" value="100" class="w56" aria-label="Snake length in feet"></label><button id="snakeCreate">Add snake</button></div><p class="m">Mic inputs feed the mixer; returns go back to the stage. Return routing is not calculated yet. Each entry represents one owned snake.</p><div id="snakeError" class="err" role="status"></div>`;
+  $("snakeCreate").onclick = () => {
+    try { const id=addCustomSnake($("snakeName").value, +$("snakeInputs").value, +$("snakeReturns").value, +$("snakeLength").value); placeCustomSnake(id); draw(); status("Snake added to inventory and the current scene."); }
+    catch (e) { $("snakeError").textContent = e.message; }
+  };
+  $("ivSnakes").querySelectorAll("[data-place-custom-snake]").forEach(b => b.onclick=() => { try {placeCustomSnake(b.dataset.placeCustomSnake);draw();} catch(e){$("snakeError").textContent=e.message;} });
   // interfaces
   const tr = Object.values(res_.track)
     .flat()
@@ -5182,7 +5241,7 @@ function openHeatInfo() {
       [
         "room",
         "Total loudness incl. room",
-        "Direct sound plus the room's reverberation. In a hard space like Horton the echo is about as loud everywhere, so this map looks flat; that is the real effect, not a bug.",
+        "Direct sound plus the room's reverberation. In a hard, reverberant space the echo is about as loud everywhere, so this map looks flat; that is the real effect, not a bug.",
       ],
       [
         "cover",
@@ -5387,8 +5446,72 @@ function openDraw(G) {
   };
 })();
 
+/* Stage-fit warnings are estimates: instrument footprints are half-foot grids and density includes packing margin. */
+function stageFitAnalysis() {
+  const B=bgDims();
+  if (B.type !== "stage") return { messages:[], required:0, available:0 };
+  const available=B.w*B.d, required=st.groups.reduce((sum,g)=>sum+area(g),0), messages=[];
+  if (required>available) messages.push({text:`Estimated formation area ${Math.round(required)} sq ft exceeds the ${Math.round(available)} sq ft stage (includes spacing allowance).`,sel:null});
+  const outside=(v,u)=>v<B.front-1e-6 || v>B.front+B.d+1e-6 || u< -1e-6 || u>B.w+1e-6;
+  const allBuckets=new Map(), sectionPairs=new Map(), cellSize=12;
+  const dot=(a,b)=>a.v*b.v+a.u*b.u;
+  const intersects=(a,b)=>[a.f,a.s,b.f,b.s].every(axis=>{
+    const delta=Math.abs(dot({v:a.v-b.v,u:a.u-b.u},axis));
+    const radius=x=>x.hd*Math.abs(dot(x.f,axis))+x.hw*Math.abs(dot(x.s,axis));
+    return delta < radius(a)+radius(b)-1e-6;
+  });
+  for(const [gi,g] of st.groups.entries()){
+    const m=footprintMetric(g), points=people(g);
+    let count=0;
+    for(const q of points){
+      let off=false;
+      for(const x of [m.front,m.back]) for(const y of [m.left,m.right])
+        if(outside(q.v+q.fv*x-q.fu*y,q.u+q.fu*x+q.fv*y)) off=true;
+      if(off) count++;
+    }
+    const k=scaleK(g), outlineOutside=shapeOf(g).out.some(([x,y])=>{const p=toField(g,x*k,y*k);return outside(p.v,p.u);});
+    // Bounding rectangles are conservative for irregular footprints; use spatial buckets to keep checks responsive.
+    const fr=frame(g), buckets=new Map(), overlapping=new Set();
+    for(let i=0;i<points.length;i++){
+      const q=points[i], x=q.v*fr.f.v+q.u*fr.f.u, y=q.v*fr.s.v+q.u*fr.s.u;
+      const ix=Math.floor(x/m.depth), iy=Math.floor(y/m.width);
+      for(let dx=-1;dx<=1;dx++) for(let dy=-1;dy<=1;dy++) for(const other of buckets.get(`${ix+dx},${iy+dy}`)||[])
+        if(Math.abs(x-other.x)<m.depth-1e-6 && Math.abs(y-other.y)<m.width-1e-6){overlapping.add(i);overlapping.add(other.i);}
+      const key=`${ix},${iy}`, bucket=buckets.get(key)||[];bucket.push({x,y,i});buckets.set(key,bucket);
+      const forward=(m.front+m.back)/2, side=(m.left+m.right)/2;
+      const rect={gi,i,g,f:fr.f,s:fr.s,hd:m.depth/2,hw:m.width/2,
+        v:q.v+fr.f.v*forward+fr.s.v*side,u:q.u+fr.f.u*forward+fr.s.u*side};
+      const gx=Math.floor(rect.v/cellSize),gy=Math.floor(rect.u/cellSize);
+      for(let dx=-1;dx<=1;dx++) for(let dy=-1;dy<=1;dy++) for(const other of allBuckets.get(`${gx+dx},${gy+dy}`)||[]){
+        if(other.gi===gi || !intersects(rect,other)) continue;
+        const pairKey=`${other.gi},${gi}`;
+        if(!sectionPairs.has(pairKey)) sectionPairs.set(pairKey,{a:other.g,b:g,players:new Set()});
+        const pair=sectionPairs.get(pairKey);pair.players.add(`${other.gi}:${other.i}`);pair.players.add(`${gi}:${i}`);
+      }
+      const allKey=`${gx},${gy}`, all=allBuckets.get(allKey)||[];all.push(rect);allBuckets.set(allKey,all);
+    }
+    if(overlapping.size) messages.push({text:`${g.l}: ${overlapping.size} player footprint${overlapping.size===1?"":"s"} may overlap at this spacing (bounding-box estimate).`,sel:{t:"g",k:g.k}});
+    if(count) messages.push({text:`${g.l}: ${count} player footprint${count===1?"":"s"} estimated partly outside the stage.`,sel:{t:"g",k:g.k}});
+    else if(outlineOutside) messages.push({text:`${g.l}: the planned section formation extends beyond the stage.`,sel:{t:"g",k:g.k}});
+    if(points.length < g.n) messages.push({text:`${g.l}: only ${points.length} of ${g.n} players could be placed in the estimated formation.`,sel:{t:"g",k:g.k}});
+  }
+  for(const pair of sectionPairs.values()) messages.push({text:`${pair.a.l} and ${pair.b.l}: ${pair.players.size} player footprints may overlap (bounding-box estimate).`,sel:{t:"g",k:pair.a.k}});
+  return {messages,required,available};
+}
+let latestStageFit={messages:[]};
+function renderStageFit() {
+  latestStageFit=stageFitAnalysis();
+  for(const id of ["spaceFitWarning","layoutFitWarning","instrumentFitWarning"]){
+    const box=$(id); if(!box) continue;
+    box.hidden=!latestStageFit.messages.length;
+    const messages=latestStageFit.messages;
+    box.textContent=messages.slice(0,3).map(m=>m.text).join(" ") + (messages.length>3 ? ` ${messages.length-3} more warning${messages.length-3===1?"":"s"} in Check → Warnings and checks.` : "");
+  }
+}
+
 /* ---------- console: errors, warnings and info about the layout ---------- */
 const CON_CATS = {
+  space: "Stage fit",
   overlap: "Overlapping sections",
   obstruct: "Gear in the way",
   cables: "Cables",
@@ -5404,6 +5527,7 @@ function buildConsole() {
   const M = [],
     add = (cat, lv, text, sel_) => M.push({ cat, lv, text, sel: sel_ });
   const gs = st.groups;
+  latestStageFit.messages.forEach(m=>add("space", "Warning", m.text, m.sel));
   for (let i = 0; i < gs.length; i++)
     for (let j = 0; j < gs.length; j++) {
       if (i === j) continue;
@@ -5721,7 +5845,7 @@ function applyFieldPreset(which) {
   if (which !== "hancock-lineup") return;
   // Preserve the full scene before changing a single position. A field preset only changes
   // where the existing sections and their existing microphones sit; it never changes counts.
-  const before = saveLayoutSnapshot("Before Hancock photo lineup");
+  const before = saveLayoutSnapshot("Before field photo lineup");
   if ((st.bg && st.bg.type) !== "field") switchBg("field");
   // The photograph is viewed from the home stands: director at the front on the 50,
   // a broad close woodwind line, brass spreading behind and to either side, center
@@ -5777,7 +5901,7 @@ function applyFieldPreset(which) {
   zoomFit();
   draw(true);
   refreshLayoutSnapshots(before.id);
-  status("Hancock photo lineup loaded. Section counts and mic choices are unchanged; your previous layout was saved.");
+  status("Field photo lineup loaded. Section counts and mic choices are unchanged; your previous layout was saved.");
 }
 function starterScene(type) {
   const B = (() => {
@@ -5832,6 +5956,9 @@ function switchBg(type) {
 function renderBgUI() {
   const t = (st.bg && st.bg.type) || "field";
   if ($("bgType").value !== t) $("bgType").value = t;
+  const labels = {field:"Football field",stage:"Stage",grid:"Floor grid"};
+  const summary = $("spaceSceneSummary");
+  if (summary) summary.textContent = `Current: ${labels[t] || t} · ${st.groups.length} section${st.groups.length === 1 ? "" : "s"} · ${st.mics.length} mic${st.mics.length === 1 ? "" : "s"}`;
   $("hashSel").disabled = t !== "field";
   const B = bgDims(),
     box = $("bgSize");
@@ -5856,6 +5983,7 @@ function renderBgUI() {
       box.dataset.k = "";
       applyBg();
       draw();
+      window.refreshPlannerScene3d?.();
     };
     $("bgW").onchange = up;
     $("bgD").onchange = up;
@@ -5902,6 +6030,7 @@ $("nsAdd").onclick = () => {
   sel = { t: "g", k: G.k };
   heatDirty = true;
   draw();
+  window.refreshPlannerScene3d?.();
   status(`${name} added in the middle. Drag it into place.`);
 };
 $("bAddRiser").onclick = () => {
@@ -5944,6 +6073,7 @@ function renderExtras(light) {
   renderDb();
   renderSpecCmp();
   renderBgUI();
+  renderStageFit();
   if (!light) {
     drawSight();
     drawPhase();

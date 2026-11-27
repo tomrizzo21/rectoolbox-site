@@ -67,7 +67,7 @@
       settings.set('planner.customInstruments',[...list,{id,name,density,kind,footprint:[...cells].sort((a,b)=>a-b)}]);
       refreshCustomOptions('personal:'+id); close(); status('Custom instrument saved. Select Add to place its section.'); return;
     }
-    const g=gOf(editedKey); if(!g) return; g.footprint=[...cells].sort((a,b)=>a-b); draw(true); close(); status('Player footprint saved.');
+    const g=gOf(editedKey); if(!g) return; g.footprint=[...cells].sort((a,b)=>a-b); heatDirty=true; draw(); window.refreshPlannerScene3d?.(); close(); status('Player footprint saved.');
   };
   footModal.addEventListener('click', e=>{ if(e.target===footModal) close(); });
   document.addEventListener('keydown', e=>{ if(e.key!=='Escape') return; if(!footModal.hidden) { e.stopPropagation(); close(); } else if(!gridModal.hidden) { e.stopPropagation(); $('instrumentClose').click(); } },true);

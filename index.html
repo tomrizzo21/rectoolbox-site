@@ -12,6 +12,7 @@
 <div id="menubar" role="menubar">
  <div class="menu"><button class="mt">File</button><div class="dd">
   <button data-act="fileOpen">Open… <span class="sc">Ctrl+O</span></button><button data-act="fileSave">Save <span class="sc">Ctrl+S</span></button><button data-act="fileSaveAs">Save as… <span class="sc">Ctrl+Shift+S</span></button><hr>
+  <button id="photoLayoutOpen">Create layout from a photo…</button>
   <button data-act="win:file">Export or import layout…</button><button data-act="export">Copy layout to clipboard</button>
   <hr><button data-act="account">Account…</button><button data-act="settingsExport">Export settings…</button><button data-act="settingsImport">Import settings…</button><input type="file" id="settingsFile" accept=".json,application/json" hidden aria-label="Settings file to import">
   <hr><div class="ddh">New from preset</div>
@@ -32,7 +33,7 @@
  <div class="menu" data-planner-only><button class="mt">Sound</button><div class="dd">
   <button data-act="layoutfreqs">Frequencies in this layout…</button><button data-act="meter">Add sound meter</button><hr><button data-act="win:playback">Playback visualizer</button><button data-act="win:dbchart">Loudness chart</button></div></div>
  <div class="menu"><button class="mt">Window</button><div class="dd" id="winMenu"></div></div>
- <div class="menu"><button class="mt">Help</button><div class="dd"><button data-act="win:help">Mouse and keyboard</button><button data-act="win:roadmap">Future improvements</button></div></div>
+ <div class="menu"><button class="mt">Help</button><div class="dd"><button data-act="win:help">Mouse and keyboard</button><button data-act="win:roadmap">Future improvements</button><button id="feedbackOpen">Give feedback… <span class="m">Ctrl+?</span></button></div></div>
  <button id="cmdOpen" class="cmdOpen" title="Find any command, window or setting (Ctrl+K)">Search <span class="sc">Ctrl+K</span></button>
  <span class="apptitle" id="appTitle">Setup planner</span>
 </div>
@@ -142,6 +143,8 @@
   </div></div></div></div>
 <div id="micModal" hidden role="dialog" aria-modal="true" aria-labelledby="mmTitle"><div class="mmBox" id="mmBox"></div></div>
 <div id="infoModal" class="modalBg" hidden role="dialog" aria-modal="true"><div class="mmBox" id="infoBox" style="width:min(720px,94vw)"></div></div>
+<div id="feedbackModal" class="modalBg" hidden role="dialog" aria-modal="true" aria-labelledby="feedbackTitle"><div class="mmBox" style="width:min(850px,94vw);max-height:90vh;overflow:auto"><div class="mmHead"><h2 id="feedbackTitle" class="f1">Give feedback</h2><button id="feedbackClose" aria-label="Close feedback">✕</button></div><p>Tell us what happened or what you would like to see. Sign in to send feedback.</p><label>Feedback <textarea id="feedbackText" rows="4" maxlength="5000" style="width:100%"></textarea></label><p><label><input id="feedbackDiagnostics" type="checkbox" checked> Include recent actions, errors and browser details</label> <span class="m">Text typed into fields is not recorded.</span></p><details><summary>Review diagnostic information</summary><pre id="feedbackPreview" style="white-space:pre-wrap;max-height:180px;overflow:auto"></pre></details><p><button id="feedbackCapture">Attach current screenshot…</button> <button id="feedbackRemove" hidden>Remove screenshot</button> <span class="m">Choose the Rec Toolbox tab in your browser. Review the image before sending.</span></p><div id="feedbackEditor" hidden><div class="row"><label>Markup <select id="feedbackTool"><option value="pen">Pen</option><option value="arrow">Arrow</option><option value="rect">Box</option><option value="text">Text</option></select></label> <label>Text <input id="feedbackMarkText" maxlength="100" placeholder="Annotation text"></label> <button id="feedbackClear">Clear markup</button></div><canvas id="feedbackCanvas" style="display:block;max-width:100%;height:auto;touch-action:none;cursor:crosshair" aria-label="Screenshot annotation editor"></canvas></div><p id="feedbackMessage" aria-live="polite"></p><button id="feedbackSend">Send feedback</button></div></div>
+<div id="photoLayoutModal" class="modalBg" hidden role="dialog" aria-modal="true" aria-labelledby="photoLayoutTitle"><div class="mmBox" style="width:min(860px,94vw)"><div class="mmHead"><h2 id="photoLayoutTitle" class="f1">Create a layout from a photo</h2><button id="photoLayoutClose" aria-label="Close photo layout import">✕</button></div><p>Copy the prompt into your preferred AI assistant, attach the photo there, and answer its questions. Then paste the resulting JSON or choose its .rtb file below.</p><div class="row"><button id="photoPromptCopy">Copy photo-layout prompt</button></div><label>AI reply <textarea id="photoLayoutText" rows="8" aria-label="Photo layout JSON" placeholder="Paste the JSON returned by your AI assistant" style="width:100%"></textarea></label><div class="row"><label>Or choose a .rtb file <input id="photoLayoutFile" type="file" accept=".rtb,.json,application/json" aria-label="Photo layout file"></label><button id="photoLayoutReview">Review layout</button></div><div id="photoLayoutMessage" class="m" aria-live="polite"></div><div id="photoLayoutPreview"></div><button id="photoLayoutApply" hidden>Apply reviewed layout</button></div></div>
 <div id="addMicModal" class="modalBg" hidden role="dialog" aria-modal="true" aria-labelledby="addMicTitle"><div class="mmBox" style="width:min(800px,94vw)"><div class="mmHead"><h2 id="addMicTitle" class="f1">Add a microphone</h2><button id="addMicClose" aria-label="Close add microphone">✕</button></div>
  <details id="umDet" style="margin-top:12px"><summary>Add with published specs using an AI prompt</summary><div id="umWrap"></div></details>
  <details id="nmDet" style="margin-top:12px"><summary>Quick entry</summary><p class="m">Enter a model and quantity to add to the plan's shopping list.</p><div id="nmWrap"></div></details>
@@ -390,8 +393,10 @@
 <script src="js/freqchart.js"></script>
 <script src="js/command.js"></script>
 <script src="js/workflow.js"></script>
+<script src="js/photo-layout.js"></script>
 <script src="js/planner-context.js"></script>
 <script src="js/account.js"></script>
+<script src="js/feedback.js"></script>
 <script src="js/catalog.js"></script>
 <script src="js/files.js"></script>
 <script src="js/team.js"></script>

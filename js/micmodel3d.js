@@ -12,8 +12,23 @@ const micModel3D = (() => {
     if (!cache[key])
       cache[key] = new Promise((ok, bad) =>
         new THREE.GLTFLoader().load("models/mics/" + encodeURIComponent(key) + ".glb", (g) => ok(g.scene), undefined, bad),
-      );
+      ).catch(err => { delete cache[key]; throw err; });
     return cache[key];
+  }
+
+  function preload(name) {
+    const meta = typeof micModelFor === "function" && micModelFor(name);
+    if (!meta || meta.noSite || location.protocol === "file:" || !window.THREE || !THREE.GLTFLoader) return;
+    load(meta.key).catch(() => {}); // a later click can retry a failed load
+  }
+
+  function sharedWith(name) {
+    const meta = typeof micModelFor === 'function' && micModelFor(name);
+    if (!meta || meta.noSite || !meta.alias?.length) return [];
+    const current = String(name).replace(' (XY stereo)', '');
+    const base = meta.db || meta.key;
+    const isBase = current === meta.key || current === meta.db;
+    return [base, ...meta.alias].filter((item, i, all) => all.indexOf(item) === i && !(isBase ? item === base : item === current));
   }
 
   function markers(meta, box, size, centre) {
@@ -131,5 +146,5 @@ const micModel3D = (() => {
     live = null;
   }
 
-  return { open, close, has: (name) => { const m = typeof micModelFor === "function" && micModelFor(name); return !!(m && !m.noSite); } };
+  return { open, close, preload, sharedWith, has: (name) => { const m = typeof micModelFor === "function" && micModelFor(name); return !!(m && !m.noSite); } };
 })();

@@ -37,18 +37,26 @@
  <span class="apptitle" id="appTitle">Setup planner</span>
 </div>
 <div id="toolbar" role="toolbar" aria-label="Quick actions">
- <div class="menu splitbtn" id="smartSplit"><button id="smartRun" data-smart="" title="Run smart route with the mode shown">Smart route: Cleanest</button><button class="mt" aria-haspopup="menu" aria-label="Smart route modes and options" title="Pick a mode (it becomes the default) or change route options">▾</button><div class="dd" role="menu">
+ <div class="menu splitbtn" id="smartSplit" hidden><button id="smartRun" data-smart="" title="Run smart route with the mode shown">Smart route: Cleanest</button><button class="mt" aria-haspopup="menu" aria-label="Smart route modes and options" title="Pick a mode (it becomes the default) or change route options">▾</button><div class="dd" role="menu">
   <button data-act="smart:clean" role="menuitemradio">Cleanest <span class="sc">fewest pieces and purchases</span></button><button data-act="smart:short" role="menuitemradio">Shortest <span class="sc">least cable</span></button><hr>
-  <button data-check="oStock">Stock only</button><button data-check="oClear">No cables under players</button><button data-check="oDesk">Move the desk too</button><button data-check="oRewire" title="Smart route normally leaves hand-drawn cables alone">Re-route hand-drawn cables too</button></div></div><span class="tsep"></span>
- <label class="m">Heatmap <select id="heatQ" aria-label="Heatmap"><option value="off">Off</option><option value="spl">Direct sound</option><option value="tone">Tone</option><option value="room">Total incl. room</option><option value="cover">Mic coverage</option><option value="delay">Timing smear</option></select></label><button class="hb" data-act="heatinfo" title="What does this heatmap show?">ⓘ</button><span class="tsep"></span>
+  <button data-check="oStock">Stock only</button><button data-check="oClear">No cables under players</button><button data-check="oDesk">Move the desk too</button><button data-check="oRewire" title="Smart route normally leaves hand-drawn cables alone">Re-route hand-drawn cables too</button></div></div>
+ <label class="m" hidden>Heatmap <select id="heatQ" aria-label="Heatmap"><option value="off">Off</option><option value="spl">Direct sound</option><option value="tone">Tone</option><option value="room">Total incl. room</option><option value="cover">Mic coverage</option><option value="delay">Timing smear</option></select></label>
  <button data-check="tPolar" title="Show pickup patterns (also in the View panel)">Pickup patterns</button><span class="tsep"></span>
- <label class="m">Background <select id="bgType" aria-label="Background"><option value="field">Football field</option><option value="stage">Stage</option><option value="grid">Floor grid</option></select></label><span class="tsep"></span>
- <button data-act="layoutfreqs" title="Frequency ranges of the instruments in this layout">Frequencies</button><button data-act="meter">+ Meter</button><button id="bAddRiser">+ Riser</button><button data-act="addmic" title="Add a free-standing mic">+ Mic</button><button data-act="delete" title="Delete selected (Del)">Delete</button>
+ <button data-act="layoutfreqs" title="Frequency ranges of the instruments in this layout">Frequencies</button>
  <span id="smartSt" class="m" style="margin-left:8px"></span><span id="smartPull" style="margin-left:8px"></span>
 </div>
+<nav id="workflow" aria-label="Planner workflow" data-planner-only><span class="workflow-label">Workflow</span><div id="workflowSteps">
+ <button data-workflow="space" title="Choose the background and configure the space"><span aria-hidden="true">▦</span> Space</button>
+ <button data-workflow="musicians" title="Add and manage musician sections"><span aria-hidden="true">♬</span> Musicians</button>
+ <button data-workflow="arrange" title="Arrange and inspect the layout"><span aria-hidden="true">✥</span> Arrange</button>
+ <button data-workflow="mics" title="Place and manage microphones"><span aria-hidden="true">♩</span> Mics</button>
+ <button data-workflow="cabling" title="Manage and route cables"><span aria-hidden="true">⌁</span> Cabling</button>
+ <button data-workflow="check" title="Review warnings and checks"><span aria-hidden="true">✓</span> Check</button>
+ <button data-workflow="documents" title="Open stage plot and equipment lists"><span aria-hidden="true">▤</span> Documents</button>
+ </div><button id="workflowToggle" aria-expanded="true" aria-controls="workflowSteps" title="Show or hide workflow shortcuts">Hide workflow</button></nav>
 <div id="main">
  <div id="autoL" class="strip v"></div><div id="dockL" class="dock col"></div><div class="split" data-side="left"></div>
-  <div id="mid"><div id="center" class="dg"><div id="centerHead" class="dh"></div><div id="centerBody" class="db"><div id="docCanvas"><div class="fieldbox" id="fb"><canvas id="liveHeat" hidden aria-hidden="true"></canvas><svg id="f" role="img" aria-label="Field plan" preserveAspectRatio="xMidYMid meet"><g id="world"><g id="gGrid"></g><g id="gHeat"></g><g id="gCont"></g><g id="gPolar"></g><g id="gRis"></g><g id="gGroups"></g><g id="gSight"></g><g id="gCables"></g><g id="gPhase"></g><g id="gMics"></g><g id="gGear"></g><g id="gWeb"></g><g id="gMeters"></g><g id="gDir"></g></g></svg><div id="tip"></div><div id="wireTip" class="wireTip" hidden aria-live="polite"></div><div id="canvasTools"><div class="canvasToolGroup"><button id="b2d" aria-pressed="true" title="Overhead view">▦ 2D</button><button id="b3d" aria-pressed="false" title="3D view">◩ 3D</button></div><div class="canvasToolGroup"><button data-act="zoomout" title="Zoom out">−</button><button data-act="zoomin" title="Zoom in">+</button><button data-act="zoomfit">Fit</button><button data-act="rotccw" title="Rotate left">⟲</button><button data-act="rotcw" title="Rotate right">⟳</button></div><div class="canvasToolGroup"><button id="bWire" aria-pressed="false" title="Draw cable (W): press on a mic, snake box or the desk and drag to where it plugs in; click the floor for bends">✎ Cable</button></div></div>
+  <div id="mid"><div id="center" class="dg"><div id="centerHead" class="dh"></div><div id="centerBody" class="db"><div id="docCanvas"><div class="fieldbox" id="fb"><canvas id="liveHeat" hidden aria-hidden="true"></canvas><svg id="f" role="img" aria-label="Field plan" preserveAspectRatio="xMidYMid meet"><g id="world"><g id="gGrid"></g><g id="gHeat"></g><g id="gCont"></g><g id="gPolar"></g><g id="gRis"></g><g id="gGroups"></g><g id="gSight"></g><g id="gCables"></g><g id="gPhase"></g><g id="gMics"></g><g id="gGear"></g><g id="gWeb"></g><g id="gMeters"></g><g id="gDir"></g></g></svg><div id="tip"></div><div id="wireTip" class="wireTip" hidden aria-live="polite"></div><div id="canvasTools"><div class="canvasToolGroup"><button id="b2d" aria-pressed="true" title="Overhead view">▦ 2D</button><button id="b3d" aria-pressed="false" title="3D view">◩ 3D</button></div><div class="canvasToolGroup"><div class="selectionPicker"><button id="selectionModeButton" aria-haspopup="menu" aria-expanded="false" aria-label="Selection mode: Cursor" title="Selection mode: Cursor"><span id="selectionModeIcon" aria-hidden="true">↖</span> <span aria-hidden="true">▾</span></button><div id="selectionModeMenu" class="selectionModeMenu" role="menu" hidden><button data-selection-mode="cursor" role="menuitemradio">↖ Cursor</button><button data-selection-mode="hand" role="menuitemradio">✋ Hand / pan</button><button data-selection-mode="box" role="menuitemradio">▭ Box select</button><button data-selection-mode="lasso" role="menuitemradio">⌁ Freehand select</button></div></div><button data-act="zoomout" title="Zoom out">−</button><button data-act="zoomin" title="Zoom in">+</button><button data-act="zoomfit">Fit</button><button data-act="rotccw" title="Rotate left">⟲</button><button data-act="rotcw" title="Rotate right">⟳</button></div><div class="canvasToolGroup"><button id="bWire" aria-pressed="false" title="Draw cable (W): press on a mic, snake box or the desk and drag to where it plugs in; click the floor for bends">✎ Cable</button></div></div>
    <div id="v3" hidden><canvas id="c3" aria-label="3D view of the field"></canvas>
     <div class="hud3"><button id="s3reset">Reset view</button><button id="s3help" class="hb" aria-expanded="false" aria-controls="s3hints" title="Drag: orbit · right-drag or Shift-drag: pan · wheel: zoom · double-click: orbit round that spot · W A S D / arrows: fly · Q / E: down / up">?</button>
      <div id="s3hints" class="m" hidden>Drag: orbit · right-drag or Shift-drag: pan · wheel: zoom · double-click: orbit round that spot · W A S D / arrows: fly · Q / E: down / up<br>3D options (analysis height, wall slice, heat volume) are in the View panel.</div></div>
@@ -134,6 +142,12 @@
   </div></div></div></div>
 <div id="micModal" hidden role="dialog" aria-modal="true" aria-labelledby="mmTitle"><div class="mmBox" id="mmBox"></div></div>
 <div id="infoModal" class="modalBg" hidden role="dialog" aria-modal="true"><div class="mmBox" id="infoBox" style="width:min(720px,94vw)"></div></div>
+<div id="addMicModal" class="modalBg" hidden role="dialog" aria-modal="true" aria-labelledby="addMicTitle"><div class="mmBox" style="width:min(800px,94vw)"><div class="mmHead"><h2 id="addMicTitle" class="f1">Add a microphone</h2><button id="addMicClose" aria-label="Close add microphone">✕</button></div>
+ <details id="umDet" style="margin-top:12px"><summary>Add with published specs using an AI prompt</summary><div id="umWrap"></div></details>
+ <details id="nmDet" style="margin-top:12px"><summary>Quick entry</summary><p class="m">Enter a model and quantity to add to the plan's shopping list.</p><div id="nmWrap"></div></details>
+</div></div>
+<div id="instrumentModal" class="modalBg" hidden role="dialog" aria-modal="true" aria-labelledby="instrumentTitle"><div class="mmBox instrumentBox"><div class="mmHead"><h2 id="instrumentTitle" class="f1">Instrumentation</h2><button id="instrumentClose" aria-label="Close instrumentation">✕</button></div><div id="instrumentGrid"></div></div></div>
+<div id="footprintModal" class="modalBg footprintModal" hidden role="dialog" aria-modal="true" aria-labelledby="footprintTitle"><div class="mmBox footprintBox"><div class="mmHead"><h2 id="footprintTitle" class="f1">Player footprint</h2><button id="footprintClose" aria-label="Close footprint editor">✕</button></div><div id="customInstrumentFields" hidden><div class="row"><label>Instrument name <input id="customInstrumentName" maxlength="100" aria-label="Custom instrument name"></label></div><div class="row"><label>Space per player <input id="customInstrumentDensity" type="number" min="4" max="80" value="12" aria-label="Custom instrument square feet per player" class="w56"> sq ft</label></div><div class="row"><label>Sound estimate based on <select id="customInstrumentSound" aria-label="Custom instrument sound reference"></select></label></div><p class="m">The sound model is an approximation based on this reference, not a measurement of the custom instrument. Saved in this browser and synced with your account when signed in.</p></div><p class="m">One player and instrument · 6 ft × 6 ft · each square is 6 in × 6 in. The person outline is approximately 18 in wide × 12 in deep; front is at the top. Shaded squares must connect to the player.</p><div class="footDirection">FRONT ↑</div><div id="footprintGrid" class="footprintGrid" aria-label="Player footprint grid"></div><div id="footprintMessage" class="m" aria-live="polite"></div><div class="row"><button id="footprintDefault">Use instrument default</button><button id="footprintCancel">Cancel</button><button id="footprintSave">Save footprint</button></div></div></div>
 <div id="drawModal" class="modalBg" hidden role="dialog" aria-modal="true" aria-labelledby="drTitle"><div class="mmBox" style="width:min(560px,94vw)">
  <div class="mmHead"><h2 id="drTitle" style="flex:1">Draw the section's outline</h2><button data-drclose aria-label="Close">✕</button></div>
  <p class="m">Trace the outline in one stroke. The top of the box faces the director. Size doesn't matter: the shape is scaled to fit the section's players × sq ft each, and players are spread evenly inside it.</p>
@@ -146,7 +160,7 @@
  <div id="stash"><select id="heat" aria-label="Heatmap type"><option value="off">Off</option><option value="spl">Direct sound (loudness without the room)</option><option value="tone">Tone of the direct sound (low → bright)</option><option value="room">Total loudness incl. room</option><option value="cover">Mic coverage (which mic hears each spot best)</option><option value="delay">Timing smear (ms between first and last section)</option></select></div>
 
  <div class="wc" data-win="view">
-  <p class="m">What the canvas shows. Pickup patterns are also on the toolbar.</p>
+  <details class="panelHelp"><summary aria-label="View help">ⓘ Help</summary><p class="m">Choose which layers appear on the canvas. Pickup patterns are also on the toolbar. In 3D, additional view options appear here. Pattern size is set per mic: select a mic to change its reach or sensitivity scaling.</p><p id="view3dNote" class="m">In 3D, analysis height, wall slice and heat volume appear here too.</p></details>
   <div id="view3dOpts" hidden>
    <h4>3D view</h4>
    <div class="row"><span>Analysis height</span><input type="range" id="s3h" min="0" max="40" step="1" value="5" aria-label="Analysis height"><span id="s3hv" class="m">5 ft</span></div>
@@ -154,7 +168,6 @@
    <div class="row"><label><input type="checkbox" id="s3vol"> 3D heat volume</label><label><input type="checkbox" id="s3mic" checked> Mics and cables</label></div>
    <div class="row"><label><input type="checkbox" id="s3pick"> Pickup fields</label><label><input type="checkbox" id="s3aim"> Aim lines</label></div>
   </div>
-  <p id="view3dNote" class="m">In 3D, its options (analysis height, wall slice, heat volume) appear here too.</p>
   <h4>Scene</h4>
   <div class="row"><label><input type="checkbox" id="tPeople"> People</label><label><input type="checkbox" id="tSpec"> Group spectra</label></div>
   <div class="row"><label><input type="checkbox" id="tSight"> Sightlines to the director</label></div>
@@ -162,36 +175,44 @@
   <h4>Mics</h4>
   <div class="row"><label><input type="checkbox" id="tMics" checked> Mics</label><label><input type="checkbox" id="tPolar"> Pickup patterns</label></div>
   <div class="row"><label><input type="checkbox" id="tWeb"> Bleed web</label><label><input type="checkbox" id="tPhase"> Phase-risk pairs</label></div>
-  <p class="m">Pattern size is set per mic: select a mic to change its reach or sensitivity scaling.</p>
+  <div class="m">Bleed web connects section mics to up to two other sections within 10 dB of their own section. Mics must be visible.</div>
   <h4>Cables</h4>
   <div class="row"><label><input type="checkbox" id="tCables" checked> Desk and cables</label></div>
   <h4>Sound</h4>
+  <div class="row"><label>Heatmap <select id="heatView" aria-label="Heatmap in View pane"><option value="off">Off</option><option value="spl">Direct sound</option><option value="tone">Tone</option><option value="room">Total incl. room</option><option value="cover">Mic coverage</option><option value="delay">Timing smear</option></select></label><button data-act="heatinfo" aria-label="Explain heatmap types">ⓘ</button></div>
   <div class="row"><label><input type="checkbox" id="tCont"> Contour lines (3 dB steps)</label></div>
+  <div class="m">Contours require a direct sound, total sound or timing smear heatmap. Timing contours use 10 ms steps.</div>
   <div class="row"><label class="m">Heatmap height <input type="number" id="hz" min="0" max="40" step="1" value="5" style="width:56px" aria-label="Heatmap height in feet"> ft</label></div>
   <div class="row"><label><input type="checkbox" id="cmpDiff"> Spectrum compare as difference from flat</label></div>
+  <div class="m">Changes the comparison chart in the Sound pane when a mic attached to a section is selected. <button data-act="win:sound">Open Sound pane</button></div>
+ </div>
+ <div class="wc" data-win="space">
+  <h4>Space</h4>
+  <details class="panelHelp"><summary aria-label="Space help">ⓘ Help</summary><p class="m">Choose the field, stage or floor grid and its dimensions. Each background keeps its own sections, mics, risers and director.</p></details>
+  <div class="row"><label class="m">Background <select id="bgType" aria-label="Background"><option value="field">Football field</option><option value="stage">Stage</option><option value="grid">Floor grid</option></select></label></div>
+  <div class="row" id="bgSize"></div><div id="bgErr" class="err"></div>
+  <div class="row"><button data-act="meter" title="Add a sound meter">+ Sound meter</button><button id="bAddRiser">+ Riser</button><button id="spaceSelectDesk">Select recording desk</button><button id="spaceRoomHelper">Room acoustics…</button></div>
  </div>
  <div class="wc" data-win="layout">
-  <h4>Background</h4>
-  <p class="m">Pick the background (field, stage or floor grid) from the toolbar.</p>
-  <div class="row" id="bgSize"></div><div id="bgErr" class="err"></div>
-  <div class="row"><span class="m">Each background keeps its own sections, mics, risers and director.</span></div>
+  <details class="panelHelp"><summary aria-label="Instrumentation help">ⓘ Help</summary><p class="m">Presets are under File &gt; New from preset. Drag a section to move, Ctrl/⌘-drag to rotate and right-drag to resize. Select a section for its settings.</p></details>
   <h4>Add a section</h4><div class="row"><input id="nsName" placeholder="Name, e.g. Altos" style="width:120px" aria-label="New section name"><select id="nsKind" aria-label="Instrument"></select><input id="nsN" type="number" min="1" value="5" style="width:56px" aria-label="Players"><button id="nsAdd">Add</button></div><div id="nsErr" class="err"></div>
-  <p class="m">Presets (Hancock photo lineup, jazz ensemble, drum kits) are under File &gt; New from preset.</p>
+  <div class="row"><button id="instrumentOpen">Edit instrumentation…</button></div>
   <h4>Sections</h4><div id="secList"></div>
-  <p class="m">Drag to move · Ctrl/⌘-drag to rotate · right-drag to resize. Tap a section for its settings in the Inspector.</p>
  </div>
  <div class="wc" data-win="mics">
+  <details class="panelHelp"><summary aria-label="Mics help">ⓘ Help</summary><p class="m">Drag a spare microphone onto the 2D or 3D canvas. Click its name to add it at the default position; select it to adjust its settings. Touch users can add by clicking and then move it.</p></details>
   <h4>Mic locker</h4><div id="lockerBody"></div>
  </div>
  <div class="wc" data-win="cables">
+  <details class="panelHelp"><summary aria-label="Cabling help">ⓘ Help</summary><p class="m">Choose routing options for this layout, turn snake boxes on or off, or use the canvas cable tool for hand-drawn routes. Manage owned gear in Inventory.</p></details>
   <h4>Smart route</h4>
   <div class="row"><button data-smart="clean">Cleanest</button><button data-smart="short">Shortest</button></div>
   <div class="row"><label title="Only use cables you own; off = allow buying, with a shopping list"><input type="checkbox" id="oStock"> Stock only (no shopping list)</label><label><input type="checkbox" id="oClear"> No cables under players</label></div>
   <h4>Cables and snakes</h4><div id="stockBody"></div>
  </div>
  <div class="wc" data-win="sound">
-  <h4>Heatmap</h4>
-  <p class="m">Pick the heatmap from the toolbar (Heatmap ▾).</p>
+  <details class="panelHelp"><summary aria-label="Sound help">ⓘ Help</summary><p class="m">Right-click the canvas to choose a heatmap, add sound meters, or select a mic to compare its sound with its section.</p></details>
+  <h4>Heatmap</h4><button data-act="heatinfo">Heatmap explanations…</button>
   <h4>Sound meters</h4><div class="row"><button id="bMeter">+ Sound meter</button></div><div id="meterList"></div>
   <h4>Spectrum compare</h4><div id="specCmp" class="m">Select a mic to compare what it hears with its own section alone.</div>
  </div>
@@ -211,6 +232,7 @@
   <div id="pcOut"></div>
  </div>
  <div class="wc" data-win="room">
+  <p class="m" id="rmSpaceNote"></p>
   <p class="m">How a rectangular room rings and which low notes it boosts or thins out, and whether any mic sits in a bad spot.</p>
   <div class="row"><label class="m">Length <input id="rmL" type="number" min="6" step="1" class="w60" aria-label="Room length in feet"> ft</label>
    <label class="m">Width <input id="rmW" type="number" min="6" step="1" class="w60" aria-label="Room width in feet"> ft</label>
@@ -222,6 +244,16 @@
   <p class="m">Front = the audience edge of a stage layout. Pick "No wall (open)" for a side that isn't there (band shell, open end, outdoors).</p>
   <div id="rmOut"></div>
  </div>
+ <div class="wc" data-win="processing">
+  <div class="processingGuide"><h2>Processing techniques</h2><div class="row"><label>Processor <select id="procType" aria-label="Processor type"></select></label><label>Starting point <select id="procPreset" aria-label="Processor starting point"></select></label></div>
+   <p id="procIntro"></p>
+   <div class="procDevice"><div class="procDeviceHead"><b id="procDeviceTitle">COMPRESSOR</b><span class="m">Generic · interactive learning model</span></div><div id="procControls" class="procControls"></div></div>
+   <div id="procHelp" class="procHelp" aria-live="polite"><b>Explore a control</b><p>Hover over or focus a control to see what it does.</p></div>
+   <div id="procPresetHelp" class="procPresetHelp"></div>
+   <h3>Common uses</h3><p id="procCommon"></p>
+   <h3>Creative uses</h3><p id="procCreative"></p>
+   <p class="m">These are starting points, not universal presets. Adjust to the actual signal, match output loudness before comparing, and use your ears. Hardware and plugins may use different controls. <a id="procSource" target="_blank" rel="noopener">Reference ↗</a></p></div>
+ </div>
  <div class="wc" data-win="freqchart">
   <div class="row"><span class="m">Show</span><label><input type="checkbox" id="fcShowF" checked> Fundamentals</label><label><input type="checkbox" id="fcShowO" checked> Overtones</label><label><input type="checkbox" id="fcShowX" checked> Other sounds (pick noise, key clicks, body taps…)</label><label><input type="checkbox" id="fcShowL" checked> Levels</label></div>
   <div class="row"><select id="fcFam" aria-label="Instrument family"></select><input id="fcQ" type="search" placeholder="Find an instrument or sound, e.g. guitar, sibilance" aria-label="Find an instrument or sound" style="width:280px"><label><input type="checkbox" id="fcMine"> Only instruments in my layout</label><span id="fcRead" class="fcRead" aria-live="polite"></span></div>
@@ -231,18 +263,19 @@
   <div id="fcInfo" class="fcInfo"><p class="m">Click an instrument for its ranges, notes and other sounds.</p></div>
   <p class="m">Typical ranges from common references; real instruments, players and mics vary. Levels are dB SPL at 1 m, quiet to loud.</p>
  </div>
- <div class="wc" data-win="micdb">
+ <div class="wc micDbPane" data-win="micdb">
   <p class="m">Search, or filter any column (contains, any case). Specs for 62 mics were checked against the makers' spec sheets on 2026-11-11 (the ⓘ card shows the sources); the rest are approximate.</p>
-  <div class="row"><input id="dbQ" type="search" placeholder="Search, e.g. c414 or clip-on" style="flex:1;max-width:none" aria-label="Search the mic database"><span id="dbCount" class="m"></span></div>
+  <div class="row"><input id="dbQ" type="search" placeholder="Search, e.g. c414 or clip-on" style="width:min(420px, 100%)" aria-label="Search the mic database"><span id="dbCount" class="m"></span></div>
+  <div class="row"><label><input type="checkbox" id="dbOwnedOnly"> Limit to my inventory</label></div>
+  <p class="m">$–$$$$$ compares known per-mic retail prices in five equal price intervals; hover or focus for the exact price and date. Bands may change as more prices are added. A dash means no sourced price is available.</p>
   <div id="dbTagBar" class="row" style="flex-wrap:wrap;gap:4px" aria-label="Filter by tags"></div>
-  <div class="tw" style="max-height:calc(100vh - 230px);overflow:auto"><table class="dbg"><thead><tr><th>Brand</th><th>Model</th><th>Tags</th><th>Type</th><th>Patterns</th><th>Sens. mV/Pa</th><th>Max SPL</th><th>Power</th><th>In production</th><th>Good for</th><th>Own</th><th></th></tr>
-  <tr><th><input data-f="b" placeholder="contains" aria-label="Filter brand"></th><th><input data-f="m" placeholder="contains" aria-label="Filter model"></th><th><input data-ftag placeholder="contains" aria-label="Filter tags"></th>
+  <div class="tw micDbGrid"><table class="dbg"><thead><tr><th>Info</th><th>Brand</th><th>Model</th><th>Tags</th><th>Type</th><th>Patterns</th><th>Sens. mV/Pa</th><th>Max SPL</th><th>Power</th><th>In production</th><th>Good for</th><th>Price range</th><th>Own</th><th></th></tr>
+  <tr><th></th><th><input data-f="b" placeholder="contains" aria-label="Filter brand"></th><th><input data-f="m" placeholder="contains" aria-label="Filter model"></th><th><input data-ftag placeholder="contains" aria-label="Filter tags"></th>
    <th><details class="msel"><summary id="dbTypeSum">All types</summary><div id="dbTypes" style="position:absolute;background:var(--card);border:1px solid var(--line2);padding:4px 6px;z-index:5"></div></details></th>
    <th><input data-f="p" placeholder="contains" aria-label="Filter patterns"></th><th><input data-fmin="s" type="number" min="0" placeholder="≥" style="width:56px" aria-label="Minimum sensitivity"></th><th><input data-fmin="x" type="number" min="0" placeholder="≥" style="width:56px" aria-label="Minimum max SPL"></th>
    <th><input data-f="pw" placeholder="contains" aria-label="Filter power"></th><th><select data-fsel="prod" aria-label="Filter in production"><option value="">Any</option><option>Yes</option><option>No</option><option>Unknown</option></select></th>
-   <th><input data-f="u" placeholder="contains" aria-label="Filter uses"></th><th></th><th></th></tr></thead><tbody id="dbBody"></tbody></table></div>
-  <details id="umDet" style="margin-top:8px"><summary class="m">Add a mic with its specs (any AI assistant)</summary><div id="umWrap"></div></details>
-  <details style="margin-top:8px"><summary class="m">Not in the database? Add a custom model</summary><div id="nmWrap"></div></details>
+   <th><input data-f="u" placeholder="contains" aria-label="Filter uses"></th><th></th><th></th><th></th></tr></thead><tbody id="dbBody"></tbody></table></div>
+  <div class="row"><button id="addMicOpen">Add a microphone…</button></div>
  </div>
  <div class="wc" data-win="gear">
   <div class="rtabs" role="tablist"><button role="tab" data-tab="mics" class="on">Mics</button><button role="tab" data-tab="cables">Cables</button><button role="tab" data-tab="stands">Stands</button><button role="tab" data-tab="snakes">Snakes</button><button role="tab" data-tab="iface">Interfaces</button><button role="tab" data-tab="acc">Accessories</button></div>
@@ -268,7 +301,7 @@
   <li><b>Web app with accounts:</b> sign in with an email address; save inventory, layouts and preferences to an account instead of the browser; a shared mic database with attributes and usage notes. Processing stays in the browser; audio is never stored, apart from the built-in demo.</li>
   <li><b>Before/after compare:</b> snapshot a layout, change it, and see a difference heatmap (on hold).</li>
   <li><b>Verify the mic database:</b> check the approximate specs against manufacturer sheets and add response curves for more mics.</li></ul></div>
- <div class="wc" data-win="dbchart"><div id="dbBody"></div></div>
+ <div class="wc" data-win="dbchart"><div id="loudnessBody"></div></div>
  <div class="wc" data-win="waterfall">
   <div class="row"><label class="m">Speed <select id="wfSpeed"><option value="1">Fast</option><option value="2" selected>Medium</option><option value="4">Slow</option></select></label>
    <label class="m">Range <input type="range" id="wfRange" min="30" max="90" value="60" aria-label="Range in dB"></label><button id="wfClear">Clear</button></div>
@@ -323,9 +356,10 @@
   <div class="wc" data-win="guide">
    <p class="m">A practical starting point, not a substitute for listening in the room. Search for a source, select a setup, then choose any mic from your locker for each position.</p>
    <div class="row"><label class="m mgSearchWrap">Search <input id="mgSearch" type="search" placeholder="e.g. bass drum, flute, footsteps" autocomplete="off"><div id="mgSearchResults" hidden role="listbox" aria-label="Matching instruments"></div></label><label class="m">Filter group <select id="mgFamily"><option value="all">All instruments</option><option value="college">College / concert band</option><option value="jazz">Jazz</option><option value="rock">Rock / pop</option><option value="marching">Marching band</option><option value="effects">Sound effects / foley</option></select></label><label class="m">Instrument <select id="mgInstrument"></select></label><label class="m">Posture <select id="mgPosture"><option value="standing">Standing</option><option value="sitting">Sitting</option></select></label></div>
+   <div class="row"><label><input type="checkbox" id="mgOwnedOnly"> Only owned mics</label><label><input type="checkbox" id="mgLayoutOnly"> Only instruments in this layout</label></div><p id="mgFilterNotice" class="m" hidden></p>
    <div class="row"><label class="m">Setup <select id="mgTechnique"></select></label></div>
    <div id="mgKit" class="mgKit" hidden aria-label="Build your own kit"></div>
-   <div id="mgMics" class="mgSlots"></div><div id="mgAdvice" class="mgTech"></div><div id="mgWarn" class="mgWarn" aria-live="polite"></div>
+   <div id="mgMics" class="mgSlots"></div><p class="m">“Matches” checks the technique’s stated mic type and pickup pattern; it is not a sound-quality ranking.</p><div id="mgAdvice" class="mgTech"></div><div id="mgWarn" class="mgWarn" aria-live="polite"></div>
    <div class="mgScene"><canvas id="mgCanvas" aria-label="3D mic technique guide"></canvas><div id="mgLoading" class="mgLoading" hidden aria-live="polite"></div><div class="mgCanvasTools"><div><button data-mgv="2d">▦ 2D</button><button data-mgv="3d" class="on">◩ 3D</button></div><div><button data-mga="out" title="Zoom out">−</button><button data-mga="in" title="Zoom in">+</button><button data-mga="fit">Fit</button><button data-mga="ccw" title="Rotate left">⟲</button><button data-mga="cw" title="Rotate right">⟳</button></div></div></div><p class="m">Drag to orbit, right-drag or Shift-drag to pan, scroll to zoom, double-click to refocus. The camera stays above the floor.</p>
    <div id="mgNotes" class="mgNotes"></div><!-- reference notes below the 3D view, so the view gets the space on small screens -->
  </div>
@@ -344,15 +378,19 @@
 <script src="js/interfaces.js"></script>
 <script src="js/usermics.js"></script>
 <script src="js/app.js"></script>
+<script src="js/instrumentation.js"></script>
 <script src="js/playback.js"></script>
 <script src="js/analyses.js"></script>
 <script src="js/options.js"></script>
 <script src="js/stageplot.js"></script>
 <script src="js/phasecalc.js"></script>
 <script src="js/room.js"></script>
+<script src="js/processing.js"></script>
 <script src="js/freqdata.js"></script>
 <script src="js/freqchart.js"></script>
 <script src="js/command.js"></script>
+<script src="js/workflow.js"></script>
+<script src="js/planner-context.js"></script>
 <script src="js/account.js"></script>
 <script src="js/catalog.js"></script>
 <script src="js/files.js"></script>
@@ -365,6 +403,7 @@
 <script src="js/micmodel3d.js"></script>
 <script src="vendor/three-r128/SkeletonUtils.js"></script>
 <script src="js/view3d.js"></script>
+<script src="js/planner-selection.js"></script>
 <script src="js/guide.js"></script>
 <script src="js/deeplink.js"></script>
 </main></body></html>

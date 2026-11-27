@@ -76,12 +76,15 @@ function makeFreqView(p, rowsFn, emptyMsg) {
     for (const d of rows) {
       if (d.fam !== fam) {
         fam = d.fam;
-        h += `<div class="fcFam">${esc(fam)}</div>`;
+        if (p !== 'fcm') h += `<div class="fcFam">${esc(fam)}</div>`;
       }
       const placed = showX ? fcLanes(d.extra, trackPx) : [],
         lanes = placed.reduce((m, q) => Math.max(m, q.lane + 1), 0),
         level = `<span class="fcLvl" title="Typical level at 1 m: ${d.spl[0]}–${d.spl[1]} dB SPL"><i style="left:${((d.spl[0] - 50) / 80) * 100}%;width:${((d.spl[1] - d.spl[0]) / 80) * 100}%"></i></span>`;
-      h += `<div class="fcRow" data-id="${d.id}" style="--lanes:${lanes}"><div class="fcName"><b>${esc(d.name)}</b>${d.sub ? `<span class="fcSub">${esc(d.sub)}</span>` : ""}${showL ? `<span class="m">${d.spl[0]}–${d.spl[1]} dB</span>${level}` : ""}</div><div class="fcTrack">`;
+      const name = p === 'fcm'
+        ? `<div class="fcName fcNameCompact"><div class="fcNameLine"><b title="${esc(d.name)}">${esc(d.name)}</b>${showL ? `<span class="fcCompactLevel"><span>${d.spl[0]}–${d.spl[1]} dB</span>${level}</span>` : ''}</div>${d.sub ? `<span class="fcSub" title="${esc(d.sub)}">${esc(d.sub)}</span>` : ''}</div>`
+        : `<div class="fcName"><b>${esc(d.name)}</b>${d.sub ? `<span class="fcSub">${esc(d.sub)}</span>` : ""}${showL ? `<span class="m">${d.spl[0]}–${d.spl[1]} dB</span>${level}` : ""}</div>`;
+      h += `<div class="fcRow" data-id="${d.id}" style="--lanes:${lanes}">${name}<div class="fcTrack">`;
       if (showO)
         h += `<span class="fcBar fcOver" data-band="${d.fund[0]},${d.over},${esc(d.name)} with overtones" style="left:${fcX(d.fund[0])}%;width:${fcX(d.over) - fcX(d.fund[0])}%" title="${esc(d.name)}: overtones up to about ${fcHz(d.over)}"></span>`;
       if (showF)

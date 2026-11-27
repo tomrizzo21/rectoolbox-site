@@ -68,6 +68,7 @@ const KIND = {
   bas: { h: 3.5, c: "#6B7280", stub: 1.5, L: 92, d: 0.35, sp: [-4, 0, -3, -8, -14, -20, -27, -34] },
   gtr: { h: 3.5, c: "#6B7280", stub: 1.2, L: 96, d: 0.55, sp: [-18, -7, -1, 0, -3, -8, -14, -22] },
   vox: { h: 5.2, c: "#7C3AED", stub: 0.8, L: 90, d: 0.15, sp: [-35, -20, -8, -2, 0, -2, -8, -15] },
+  custom: { h: 4, c: "#6B7280", stub: 0, L: 95, d: 0.2, sp: [-25, -15, -7, -2, 0, -4, -10, -18] }, // generic estimate, not a measured instrument
 };
 for (const k in KIND) {
   const lin = KIND[k].sp.map((x) => 10 ** (x / 10)),
@@ -128,7 +129,7 @@ function inv() {
     { name: "Pop filter", owned: null, add: 0 },
     { name: "Vocal isolator", owned: null, add: 0 },
   ];
-  for (const x of [
+  for (const x of I.starterPackage ? [] : [
     { name: "Single-channel DI box", owned: 1, add: 0 },
     { name: "Two-channel DI box", owned: 1, add: 0 },
   ])
@@ -262,6 +263,7 @@ const VENUE = { horton: { dc: 4.5, label: "Horton" }, ipf: { dc: 7, label: "IPF"
 const SHAPES = {
   circle: { label: "Circle", f: (x, y) => x * x + y * y <= 1 },
   block: { label: "Block (2:1, wide side forward)", f: (x, y) => Math.abs(x) <= 0.5 && Math.abs(y) <= 1 },
+  line: { label: "Line (shallow formation)", f: (x, y) => Math.abs(x) <= 0.15 && Math.abs(y) <= 1 },
   arc: {
     label: "Horn arc (curved round the mic)",
     f: (x, y) => {
@@ -397,7 +399,7 @@ const area = (G) => G.n * G.a * PACK;
 const scaleK = (G) => Math.sqrt(area(G) / shapeOf(G).au);
 const reqR = (G) => Math.sqrt(area(G) / Math.PI);
 function frame(G) {
-  const base = Math.atan2(DIR.u - G.u, DIR.v - G.v) + (G.rot || 0) * DEG;
+  const base = (G.freeRotation ? 0 : Math.atan2(DIR.u - G.u, DIR.v - G.v)) + (G.rot || 0) * DEG;
   const f = { v: Math.cos(base), u: Math.sin(base) };
   return { f, s: { v: -f.u, u: f.v }, ang: base };
 }
@@ -449,6 +451,34 @@ function micAim(m) {
   return Math.atan2(t.u - p.u, t.v - p.v) / DEG;
 }
 const pcache = new Map();
+/* 12×12 cells, 6 inches each. Rows run from front to back; the four centre cells anchor the person. */
+function footprintCells(G) {
+  if (Array.isArray(G.footprint)) return G.footprint.filter(i => Number.isInteger(i) && i >= 0 && i < 144);
+  const s = new Set();
+  const rect = (r0,r1,c0,c1) => { for(let r=r0;r<=r1;r++) for(let c=c0;c<=c1;c++) s.add(r*12+c); };
+  if (G.playerWidth || G.playerDepth) {
+    const w=Math.min(6,Math.max(1,Math.round((G.playerWidth||1)*2))), d=Math.min(6,Math.max(1,Math.round((G.playerDepth||1)*2)));
+    rect(6-d,5+d,6-w,5+w);
+  } else {
+    rect(4,7,4,7);
+    if (['tb','tpt','mel','bar','bd','qd','kck'].includes(G.kind)) rect(0,5,5,6);
+    if (['fl','pic'].includes(G.kind)) rect(4,6,1,8);
+    if (G.kind === 'sou') rect(2,8,2,9);
+    if (G.kind === 'qd') rect(1,5,0,11);
+    if (G.kind === 'bd') rect(1,5,3,8);
+    if (['sax','tsx','ssx','bsx','cl'].includes(G.kind)) rect(2,5,5,7);
+  }
+  return [...s].sort((a,b)=>a-b);
+}
+function footprintEdges(G) {
+  const cells=new Set(footprintCells(G)), out=[];
+  for(const i of cells) { const r=Math.floor(i/12),c=i%12, top=(6-r)*.5, left=(c-6)*.5;
+    if(r===0||!cells.has(i-12)) out.push([[top,left],[top,left+.5]]);
+    if(r===11||!cells.has(i+12)) out.push([[top-.5,left],[top-.5,left+.5]]);
+    if(c===0||!cells.has(i-1)) out.push([[top,left],[top-.5,left]]);
+    if(c===11||!cells.has(i+1)) out.push([[top,left+.5],[top-.5,left+.5]]);
+  } return out;
+}
 function peopleLocal(G) {
   const key = G.shape + "|" + G.n + "|" + G.a + "|" + (G.poly ? JSON.stringify(G.poly).length + ":" + G.poly[0] : "");
   if (pcache.has(key)) return pcache.get(key);
@@ -485,12 +515,27 @@ const micZ = (m) => {
 function people(G) {
   const fr = frame(G),
     R = st && st.risers && st.risers.length;
-  return peopleLocal(G).map(([x, y]) => {
+  const result = peopleLocal(G).map(([x, y]) => {
     const v = G.v + fr.f.v * x + fr.s.v * y,
       rawU = G.u + fr.f.u * x + fr.s.u * y,
       u = G.rowStep ? Math.round(rawU / G.rowStep) * G.rowStep : rawU;
-    return { v, u, fv: fr.f.v, fu: fr.f.u, e: R ? elevAt(v, u) : 0 };
+    return { v, u, fv: fr.f.v, fu: fr.f.u };
   });
+  if (G.rowStep) {
+    // Snapping multiple columns to one yard line can put their bodies on top of each other.
+    // Spread only those rows, keeping the same players, yard lines and row center.
+    const rows = new Map();
+    for (const p of result) { if (!rows.has(p.u)) rows.set(p.u, []); rows.get(p.u).push(p); }
+    for (const row of rows.values()) {
+      row.sort((a, b) => a.v - b.v);
+      const center = row.reduce((sum, p) => sum + p.v, 0) / row.length;
+      for (let i = 1; i < row.length; i++) row[i].v = Math.max(row[i].v, row[i - 1].v + 2.5);
+      const shift = center - row.reduce((sum, p) => sum + p.v, 0) / row.length;
+      for (const p of row) p.v += shift;
+    }
+  }
+  for (const p of result) p.e = R ? elevAt(p.v, p.u) : 0;
+  return result;
 }
 function defaultMicOffset(G, lat) {
   const fr = frame(G),
@@ -577,17 +622,17 @@ function fresh() {
   const s = {
     groups,
     mics: [],
-    boxes: clone(BOXES0),
+    boxes: Object.fromEntries(Object.entries(clone(BOXES0)).map(([id, box]) => [id, { ...box, on: false }])),
     desk: { v: 173, u: 100 },
-    stock: { ...STOCK0 },
+    stock: { 50: 0, 25: 0, 20: 2, 10: 2, 6: 0, 3: 0 },
     buy: false,
     meters: [],
     nextId: 1,
-    inv: {},
+    inv: { starterPackage: true, micOwned: Object.fromEntries(Object.keys(OWNED0).map(k => [k, k === "Rode NT1" || k === "Shure SM57" ? 1 : 0])), rig: ["basic2"], standOwned: { boom: 2, tall: 0, short: 0 }, acc: [{ name: "Mic clip", owned: 2, add: 0 }] },
   };
   st = s;
   inv();
-  for (const [g, model, o] of DEF_MICS) {
+  for (const [g, model, o] of s.inv.starterPackage ? [] : DEF_MICS) {
     const M = MODELS[model],
       m = {
         id: "m" + s.nextId++,
@@ -912,7 +957,7 @@ let gradN = 0;
 // bands: 8 linear octave levels (63 Hz–8 kHz). Line/area use a log axis from 20 Hz to 25 kHz so every chart has the same grid.
 function specSVG(bands, W, H, kind, opt) {
   opt = opt || {};
-  const P = spPref(kind),
+  const P = { ...spPref(kind), ...(opt.style ? {style:opt.style} : {}) },
     d = bands.map(dB),
     mx = opt.ref ?? Math.max(...d),
     rng = opt.range || 30,
@@ -2321,6 +2366,8 @@ function drawHeat() {
   const mode = $("heat").value;
   if (mode === "off") {
     g.innerHTML = "";
+    $("gCont").innerHTML = "";
+    lastF = null;
     return;
   }
   if (!heatDirty && g.childNodes.length) return;
@@ -2486,7 +2533,7 @@ function draw(light) {
     const K = KIND[G.kind],
       k = scaleK(G),
       fr = frame(G),
-      isSel = sel && sel.t === "g" && sel.k === G.k;
+      isSel = (sel && sel.t === "g" && sel.k === G.k) || window.plannerSelection?.has(G.k);
     const g = el("g", { style: "cursor:grab" }, gG);
     g.dataset.t = "g";
     g.dataset.k = G.k;
@@ -2495,7 +2542,7 @@ function draw(light) {
       const p = toField(G, x * k, y * k);
       d += (i ? "L" : "M") + X(p.v).toFixed(1) + " " + Y(p.u).toFixed(1);
     });
-    el("path", { d: d + "Z", fill: K.c, "fill-opacity": 0.16, stroke: K.c, "stroke-width": isSel ? 2.2 : 0.9 }, g);
+    el("path", { d: d + "Z", fill: K.c, "fill-opacity": isSel ? 0.28 : 0.16, stroke: isSel ? "var(--mic)" : K.c, "stroke-width": isSel ? 2.2 : 0.9 }, g);
     const tip = { v: G.v + fr.f.v * (shapeOf(G).xmax * k + 1.5), u: G.u + fr.f.u * (shapeOf(G).xmax * k + 1.5) };
     el(
       "line",
@@ -2511,9 +2558,13 @@ function draw(light) {
       g,
     );
     if (showPpl) {
+      const footprint = footprintEdges(G);
       for (const q of people(G)) {
         const cx = X(q.v),
           cy = Y(q.u);
+        let footprintPath = '';
+        for (const [a,b] of footprint) { const xy=([d,w]) => [X(q.v+fr.f.v*d+fr.s.v*w),Y(q.u+fr.f.u*d+fr.s.u*w)]; const p=xy(a),z=xy(b); footprintPath+=`M${p[0]},${p[1]}L${z[0]},${z[1]}`; }
+        el('path', {d:footprintPath, fill:'none', stroke:K.c, 'stroke-width':0.8, 'stroke-dasharray':'2 2', 'data-footprint':'1'}, g);
         if (K.bell) el("circle", { cx, cy, r: K.bell * S, fill: "none", stroke: K.c, "stroke-width": 1 }, g);
         if (K.drum)
           el(
@@ -2593,9 +2644,9 @@ function draw(light) {
       g,
       G.n + " players",
     );
-    if (showSp) {
+    if (showSp && G.spectrumHidden !== true) {
       const gg = el("g", { transform: `translate(${(X(G.v) - 24).toFixed(1)},${(Y(G.u) + 16).toFixed(1)})` }, g);
-      gg.innerHTML = specSVG(K.bp, 48, 16, "", { range: 40, grid: false, sw: 1.4 });
+      gg.innerHTML = specSVG(K.bp, 48, 16, "", { range: 40, grid: false, sw: 1.4, style:G.spectrumStyle });
     }
     g.dataset.tip = `${esc(G.l)} · ${esc(G.n)} players · ${G.a} sq ft each${
       G.link
@@ -2986,15 +3037,19 @@ function renderSide() {
           draw(true);
         }),
     );
-  let l = `<table><tr><th>Mic</th><th>In use</th><th>Spare</th><th></th></tr>`;
+  let l = `<table><tr><th>Info</th><th>Mic</th><th>In use</th><th>Spare</th></tr>`;
   for (const k in MODELS) {
     const u = used(k),
       a = avail(k);
-    l += `<tr><td>${k}${inv().micAdd[k] ? ` <span class="badge">+${inv().micAdd[k]} to buy</span>` : ""}</td><td>${u}</td><td class="${u > a ? "warn" : ""}">${a - u}</td><td><button class="hb" data-info="${k}" aria-label="Info about ${k}">ⓘ</button></td></tr>`;
+    l += `<tr><td><button class="hb" data-info="${esc(k)}" aria-label="Info about ${esc(k)}">ⓘ</button></td><td><button class="hb" data-locker-mic="${esc(k)}" draggable="${u < a}" ${u >= a ? 'disabled' : ''} title="Drag onto the canvas, or click to add at the default position">${esc(k)}</button>${inv().micAdd[k] ? ` <span class="badge">+${inv().micAdd[k]} to buy</span>` : ""}</td><td>${u}</td><td class="${u > a ? "warn" : ""}">${a - u}</td></tr>`;
   }
   $("lockerBody").innerHTML =
     l +
     `</table><div class="row mt8"><button id="bFree">Add a free-standing mic</button></div><div id="lkErr" class="err"></div>`;
+  $("lockerBody").querySelectorAll('[data-locker-mic]').forEach(button => {
+    button.addEventListener('dragstart', e => { e.dataTransfer.setData('application/x-rectoolbox-mic', button.dataset.lockerMic); e.dataTransfer.effectAllowed = 'copy'; });
+    button.addEventListener('click', () => placeLockerMic(button.dataset.lockerMic, {v:150, u:88}));
+  });
   $("bFree").onclick = () => {
     const k = Object.keys(MODELS).find((k) => used(k) < avail(k));
     if (!k) {
@@ -3020,6 +3075,22 @@ function renderSide() {
   };
   renderSel();
 }
+function placeLockerMic(k, p) {
+  if (!MODELS[k] || used(k) >= avail(k)) { status('No spare ' + k + ' in the locker.'); return false; }
+  if (!p || !Number.isFinite(p.v) || !Number.isFinite(p.u) || p.v < 0 || p.v > VMAX || p.u < U0 || p.u > UMAX) { status('Drop the mic inside the layout.'); return false; }
+  const m = { id: 'm' + st.nextId++, g: null, model:k, aim:'auto', h:7, route:'auto', pat:MODELS[k].pat === 'xy' ? 'cardioid' : MODELS[k].pat, label:'', v:p.v, u:p.u };
+  st.mics.push(m); sel = {t:'m', k:m.id}; draw(true); status(k + ' added to the layout.'); return true;
+}
+['f', 'c3'].forEach(id => {
+  const canvas = $(id);
+  canvas.addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('application/x-rectoolbox-mic')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
+  canvas.addEventListener('drop', e => {
+    const k = e.dataTransfer.getData('application/x-rectoolbox-mic'); if (!k) return;
+    e.preventDefault();
+    const p = id === 'f' ? (() => { const q = svgPt(e); return {v:V(q.x), u:U(q.y)}; })() : window.planner3dFloorPoint?.(e.clientX, e.clientY);
+    placeLockerMic(k, p);
+  });
+});
 const opt = (v, cur, label) =>
   `<option value="${esc(v)}" ${String(v) === String(cur) ? "selected" : ""}>${esc(label ?? v)}</option>`;
 function frontOf(gs) {
@@ -3108,6 +3179,12 @@ function rotateGroup(G, newRot) {
       m.du = u;
     }
 }
+function setGroupFreeRotation(G, free) {
+  if (!!G.freeRotation === free) return;
+  const directorAngle = Math.atan2(DIR.u - G.u, DIR.v - G.v) / DEG;
+  G.rot = ((G.rot || 0) + (free ? directorAngle : -directorAngle) + 540) % 360 - 180;
+  G.freeRotation = free;
+}
 function resizeGroup(G, a) {
   const k0 = scaleK(G);
   G.a = Math.max(4, Math.min(80, Math.round(a)));
@@ -3122,7 +3199,13 @@ function resizeGroup(G, a) {
 }
 function renderSel() {
   const b = $("selBody");
+  const groups=window.plannerSelection?.groups() || [];
+  if(groups.length > 1 && (!sel || (sel.t === 'g' && window.plannerSelection.has(sel.k)))) {
+    b.innerHTML=`<b>${groups.length} sections selected</b><p class="m">Right-click a selected section for shared actions, or press Escape to clear.</p><div>${groups.map(g=>esc(g.l)).join('<br>')}</div>`;
+    return;
+  }
   if (!sel) {
+    if(groups.length) { b.innerHTML=`<b>${groups.length} section${groups.length===1?'':'s'} selected</b><p class="m">Right-click a selected section for shared actions, or press Escape to clear.</p><div>${groups.map(g=>esc(g.l)).join('<br>')}</div>`; return; }
     b.innerHTML = `<span class="m">Tap a section, mic, meter, snake box or the desk.</span>`;
     return;
   }
@@ -3140,7 +3223,8 @@ function renderSel() {
   <div class="row"><span>Shape</span><select id="eS">${Object.keys(SHAPES)
     .map((s) => opt(s, G.shape, SHAPES[s].label))
     .join("")}</select>${G.shape === "custom" ? '<button id="eRedraw">Redraw</button>' : ""}</div>
-  <div class="row"><span>Rotation</span><input type="range" id="eR" min="-180" max="180" step="5" value="${G.rot || 0}"><span class="m" id="eRv">${G.rot || 0}° from facing the director</span></div>
+  <label class="row"><input type="checkbox" id="eFreeRotation" ${G.freeRotation ? 'checked' : ''}> Keep rotation independent of director</label>
+  <div class="row"><span>Rotation</span><input type="range" id="eR" aria-label="Section rotation" min="-180" max="180" step="1" value="${G.rot || 0}"><span class="m" id="eRv">${Math.round(G.rot || 0)}° ${G.freeRotation ? 'fixed direction' : 'from facing the director'}</span></div>
   <div class="m">Footprint ${Math.round(area(G))} sq ft · ${mic.length} mic${mic.length === 1 ? "" : "s"} · ~${dB(near.tot).toFixed(0)} dB in the middle of the group</div>
   <div class="m mt6">Instrument spectrum</div>${specHTML(KIND[G.kind].bp, 36)}
   <div class="mt8"><b>Mics on this section</b>${
@@ -3311,17 +3395,21 @@ function renderSel() {
       heatDirty = true;
       draw();
     };
+    $("eFreeRotation").onchange = () => { setGroupFreeRotation(G, $("eFreeRotation").checked); heatDirty = true; draw(true); window.refreshPlannerScene3d?.(); };
     $("eR").oninput = () => {
       rotateGroup(G, +$("eR").value);
-      $("eRv").textContent = G.rot + "° from facing the director";
+      $("eRv").textContent = G.rot + (G.freeRotation ? "° fixed direction" : "° from facing the director");
       heatDirty = true;
       draw(true);
+      window.refreshPlannerScene3d?.();
     };
     $("eR").onchange = () => draw();
     $("eFace").onclick = () => {
+      setGroupFreeRotation(G, false);
       rotateGroup(G, 0);
       heatDirty = true;
       draw();
+      window.refreshPlannerScene3d?.();
     };
     $("eMic").onclick = () => {
       const k = Object.keys(MODELS).find((k) => used(k) < avail(k) && MODELS[k].pat !== "xy");
@@ -3794,6 +3882,7 @@ sv.addEventListener("pointerdown", (e) => {
   if (!g) return;
   const t = g.dataset.t,
     k = g.dataset.k;
+  if (e.button === 0) window.plannerSelection?.clear(false);
   sel = { t, k };
   focusInspector();
   const p = svgPt(e),
@@ -3836,6 +3925,8 @@ sv.addEventListener("pointerdown", (e) => {
     rot0: obj.rot || 0,
     d0: Math.max(1, Math.hypot(fv - base.v, fu - base.u)),
     sz0: obj.a,
+    startX: e.clientX,
+    startY: e.clientY,
   };
   sv.setPointerCapture(e.pointerId);
   e.preventDefault();
@@ -3847,6 +3938,7 @@ sv.addEventListener("pointermove", (e) => {
     fv = V(p.x),
     fu = U(p.y);
   if (drag) {
+    if (drag.kind === 'size' && !drag.moved && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) <= 5) return;
     drag.moved = true;
     const o = drag.obj;
     if (drag.kind === "rot") {
@@ -4044,6 +4136,10 @@ function renderSpecCmp() {
     b.innerHTML = "Select a mic to compare what it hears with its own section alone.";
     return;
   }
+  if (!m.g) {
+    b.innerHTML = `<b>${esc(micName(m))}</b><p class="m">Attach this mic to a section to compare its section with everything it hears.</p>`;
+    return;
+  }
   const p = micPos(m),
     M = MODELS[m.model],
     sp = soundAt(
@@ -4225,22 +4321,40 @@ function drawPhase() {
 
 /* ---------- lists in windows ---------- */
 function renderLists() {
-  $("secList").innerHTML = st.groups
+  $("secList").innerHTML = st.groups.map(G => `<div class="secrow" data-side-section="${esc(G.k)}"><span class="sw" style="background:${KIND[G.kind].c}"></span>${esc(G.l)}<span class="m mla">${G.n}</span></div>`).join('');
+  $('secList').querySelectorAll('[data-side-section]').forEach(row => row.onclick = () => { sel={t:'g',k:row.dataset.sideSection}; showWin('inspector'); draw(true); });
+  $("instrumentGrid").innerHTML = '<p class="m">Edit formation and spacing here. Player footprint is the space occupied by one person and their instrument.</p><div class="instrumentScrollTop" aria-label="Scroll instrumentation columns"><div></div></div><div class="tw"><table><thead><tr><th>Remove</th><th>Section</th><th>Players</th><th>Sq ft / player</th><th>Formation</th><th>Player footprint</th></tr></thead><tbody>' + st.groups
     .map(
       (G) =>
-        `<div class="secrow ${sel && sel.t === "g" && sel.k === G.k ? "on" : ""}" data-sk="${G.k}"><span class="sw" style="background:${KIND[G.kind].c}"></span>${esc(G.l)}<span class="m mla">${esc(G.n)}${G.link ? " · shared mic" : ""}</span></div>`,
+        `<tr data-sk="${esc(G.k)}"><td><button class="hb" data-section-delete="${esc(G.k)}" aria-label="Delete ${esc(G.l)}">✕</button></td><td><button class="hb" data-section-select="${esc(G.k)}" title="Select this section">${esc(G.l)}</button></td><td><input type="number" min="1" step="1" value="${G.n}" data-section-count="${esc(G.k)}" aria-label="${esc(G.l)} players" class="w56"></td><td><input type="number" min="4" max="80" step="1" value="${G.a}" data-section-area="${esc(G.k)}" aria-label="${esc(G.l)} square feet per player" class="w56"></td><td><select data-section-shape="${esc(G.k)}" aria-label="${esc(G.l)} shape">${Object.keys(SHAPES).map(s => opt(s,G.shape,SHAPES[s].label)).join('')}</select></td><td><button data-foot-edit="${esc(G.k)}" aria-label="Edit ${esc(G.l)} player footprint">Edit footprint…</button></td></tr>`,
     )
-    .join("");
-  $("secList")
-    .querySelectorAll("[data-sk]")
-    .forEach(
-      (r) =>
-        (r.onclick = () => {
-          sel = { t: "g", k: r.dataset.sk };
-          showWin("inspector");
-          draw(true);
-        }),
-    );
+    .join("") + '</tbody></table></div>';
+  $('instrumentGrid').querySelectorAll('[data-section-select],[data-section-delete]').forEach(b => b.onclick = () => {
+    sel = {t:'g', k:b.dataset.sectionSelect || b.dataset.sectionDelete}; showWin('inspector'); draw(true);
+    if (b.dataset.sectionDelete) $('eDelG')?.click();
+    else $('instrumentModal').hidden = true;
+  });
+  $('instrumentGrid').querySelectorAll('[data-sk]').forEach(row => row.onclick = e => {
+    if (e.target.closest('button,input,select')) return;
+    sel = {t:'g', k:row.dataset.sk}; showWin('inspector'); draw(true);
+  });
+  $('instrumentGrid').querySelectorAll('[data-section-count],[data-section-area],[data-section-shape]').forEach(input => input.onchange = () => {
+    const key = input.dataset.sectionCount || input.dataset.sectionArea || input.dataset.sectionShape, g = gOf(key);
+    if (!g) return;
+    if (input.dataset.sectionCount) { const n = +input.value; if (!Number.isInteger(n) || n < 1) { input.value = g.n; return; } g.n = n; }
+    if (input.dataset.sectionArea) { const a = +input.value; if (!(a >= 4 && a <= 80)) { input.value = g.a; return; } resizeGroup(g, a); }
+    if (input.dataset.sectionShape) {
+      if (input.value === 'custom') { openDraw(g); input.value = g.shape; return; }
+      const old = shapeOf(g).xmax * scaleK(g); g.shape = input.value; const next = shapeOf(g).xmax * scaleK(g);
+      st.mics.filter(m => m.g === g.k).forEach(m => { const length = Math.hypot(m.dv,m.du) || 1, ratio = Math.max(2,length-old+next)/length; m.dv *= ratio; m.du *= ratio; });
+    }
+    heatDirty = true; draw();
+  });
+  $('instrumentGrid').querySelectorAll('[data-foot-edit]').forEach(b => b.onclick = () => openFootprintEditor(b.dataset.footEdit));
+  const topScroll=$('instrumentGrid').querySelector('.instrumentScrollTop'), tableScroll=$('instrumentGrid').querySelector('.tw');
+  topScroll.onscroll=()=>{ tableScroll.scrollLeft=topScroll.scrollLeft; };
+  tableScroll.onscroll=()=>{ topScroll.scrollLeft=tableScroll.scrollLeft; };
+  requestAnimationFrame(()=>{ if(topScroll.isConnected) topScroll.firstElementChild.style.width=tableScroll.scrollWidth+'px'; });
   $("meterList").innerHTML = st.meters.length
     ? st.meters
         .map(
@@ -4283,14 +4397,14 @@ function renderInvTabs() {
   const types = [...new Set(Object.values(MODELS).map((m) => m.type))];
   let h = invHead(
     "Mics",
-    `Owned started from your inventory sheet (${Object.values(OWNED0).reduce((a, b) => a + b, 0)} mics); change it here.${typeof team === "object" && team.gearName() ? ` Shared with your team “${esc(team.gearName())}”.` : ""} “Added” is gear you're planning to buy; the planner can use it, and it shows up on the shopping list.`,
+    `Edit your owned quantities here.${typeof team === "object" && team.gearName() ? ` Shared with your team “${esc(team.gearName())}”.` : ""} “Added” is gear you're planning to buy; the planner can use it, and it shows up on the shopping list.`,
   );
-  h += `<div class="tw"><table><tr><th>Mic</th><th>Type</th><th>Owned</th><th>Added</th><th>In use</th><th>Spare</th><th></th></tr>`;
+  h += `<div class="tw"><table><tr><th>Info</th><th>Mic</th><th>Type</th><th>Owned</th><th>Added</th><th>In use</th><th>Spare</th></tr>`;
   for (const k of Object.keys(MODELS).sort()) {
     const M = MODELS[k],
       u = used(k),
       a = avail(k);
-    h += `<tr><td>${k}${M.custom ? ' <span class="badge">new model</span>' : ""}</td><td>${M.type}</td><td><input type="number" min="0" step="1" data-mown="${esc(k)}" value="${M.n || 0}" aria-label="${esc(k)} owned" class="w56"></td><td>${qtyCtl("micAdd|" + k, I.micAdd[k])}</td><td>${u}</td><td class="${u > a ? "warn" : u > M.n ? "warn" : ""}">${a - u}${u > M.n ? ' <span class="badge">uses added</span>' : ""}</td><td><button class="hb" data-info="${k}" aria-label="Info about ${k}">ⓘ</button></td></tr>`;
+    h += `<tr><td><button class="hb" data-info="${esc(k)}" aria-label="Info about ${esc(k)}">ⓘ</button></td><td>${esc(k)}${M.custom ? ' <span class="badge">new model</span>' : ""}</td><td>${M.type}</td><td><input type="number" min="0" step="1" data-mown="${esc(k)}" value="${M.n || 0}" aria-label="${esc(k)} owned" class="w56"></td><td>${qtyCtl("micAdd|" + k, I.micAdd[k])}</td><td>${u}</td><td class="${u > a ? "warn" : u > M.n ? "warn" : ""}">${a - u}${u > M.n ? ' <span class="badge">uses added</span>' : ""}</td></tr>`;
   }
   h += `</table></div>`;
   const nmForm = `<div class="row"><input id="nmBrand" placeholder="Brand" class="w110" aria-label="Custom mic brand"><input id="nmModel" placeholder="Model" class="w110" aria-label="Custom mic model">
@@ -4378,7 +4492,7 @@ function renderInvTabs() {
   let k_ = invHead("Snakes and stage boxes", "");
   k_ += `<table><tr><th>Item</th><th>Owned</th><th>Added</th><th>In use</th></tr>`;
   for (const id in SNK)
-    k_ += `<tr><td>${SNK[id][0]}${SNK[id][1] ? ` <span class="m">${SNK[id][1]}</span>` : ""}</td><td>1</td><td>${qtyCtl("snakeAdd|" + id, I.snakeAdd[id])}</td><td>${st.boxes[id].on ? `yes, ${res_.load[id]}/${st.boxes[id].cap} ch` : "no"}</td></tr>`;
+    k_ += `<tr><td>${SNK[id][0]}${!I.starterPackage && SNK[id][1] ? ` <span class="m">${SNK[id][1]}</span>` : ""}</td><td>${I.starterPackage ? 0 : 1}</td><td>${qtyCtl("snakeAdd|" + id, I.snakeAdd[id])}</td><td>${st.boxes[id].on ? `yes, ${res_.load[id]}/${st.boxes[id].cap} ch` : "no"}</td></tr>`;
   $("ivSnakes").innerHTML = k_ + "</table>";
   // interfaces
   const tr = Object.values(res_.track)
@@ -4424,6 +4538,7 @@ function renderInvTabs() {
           x.value = MODELS[x.dataset.mown].n || 0;
           return;
         }
+        if (v > 0 && !(MODELS[x.dataset.mown].n > 0)) { const row=dbFor(x.dataset.mown), price=row && micRetail(row); if(price) { inv().micRetail ||= {}; inv().micRetail[x.dataset.mown] ||= {...price}; } }
         setMicOwned(x.dataset.mown, v);
         window.dispatchEvent(new Event("rt:inventorychange"));
         heatDirty = true;
@@ -4605,9 +4720,9 @@ function openMicInfo(k, row) {
     `<div class="mmHead"><div class="f1"><div class="m">${esc(M.brand)}</div><h2 id="mmTitle">${esc(M.model)}</h2>
   <div class="mt4"><span class="badge" style="background:var(--field);color:var(--ink)">${M.type}</span> <span class="m">Owned ${esc(M.n)}${I.micAdd[k] ? ` · +${I.micAdd[k]} to buy` : ""} · in use ${u}${assigned.length ? " (" + esc(assigned.join(", ")) + ")" : ""}</span></div></div>
   ${M.url ? `<a href="${M.url}" target="_blank" rel="noopener">Product page ↗</a>` : ""}<button data-mmclose aria-label="Close">✕</button></div>
-  <div class="mmGrid"><div><div class="mmPic" id="mmPic">${micImg(k, M)}</div>${typeof micModel3D === "object" && micModel3D.has(k) ? '<div class="row"><button class="chip" id="mm3dBtn" aria-pressed="false">3D model</button></div>' : ""}
+  <div class="mmGrid"><div><div class="mmPic" id="mmPic">${micImg(k, M)}</div><div id="mm3dShared" class="m" hidden></div>${typeof micModel3D === "object" && micModel3D.has(k) ? '<div class="row"><button class="chip" id="mm3dBtn" aria-pressed="false">3D model</button></div>' : ""}
    <div class="row"><label class="m ptr"><input type="file" id="mmPhoto" accept="image/*" style="display:none"><span class="chip">${inv().photos[k] ? "Replace photo" : "Add a photo"}</span></label>${inv().photos[k] ? '<button class="chip" id="mmPhotoDel">Remove</button>' : ""}</div>
-   <div class="mmSec"><h4>Options and switches</h4><p>${M.opts || "None"}</p>${(() => {
+   <div class="mmSec"><h4>Retail price reference</h4><p>${micRetailFullHTML(dbFor(k) || row)}</p><h4>Options and switches</h4><p>${M.opts || "None"}</p>${(() => {
      const r = dbFor(k) || row;
      if (!r) return "";
      // vf: checked against the maker's published specs on that date (src); ap: figures worked out, not published.
@@ -4619,7 +4734,7 @@ function openMicInfo(k, row) {
      }${Object.keys(ap).length ? `<p class="m">≈ worked out from the maker's other figures (hover for how).</p>` : ""}${
        r.src ? `<p class="m">Sources: ${r.src.map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener">${i + 1}</a>`).join(" · ")}</p>` : ""
      }`;
-   })()}<h4>Preamp in this rig</h4><p>${M.pre === "D8" ? "DigiMax D8 (pad on)" : "ADA8000"}${M.ch ? " · 2 channels" : ""}</p></div></div>
+   })()}</div></div>
    <div class="mmSec"><h4>Polar pattern</h4><div>${pats.map((p) => `<button class="chip ${p === mmPat || pats.length === 1 ? "on" : ""}" data-mmpat="${p}">${p === "xy" ? "XY pair" : p}</button>`).join("")}</div>
     <div id="mmPolar">${polarSVG(pats.length === 1 ? pats[0] : mmPat)}</div><p class="m">${M.pattern || ""}</p></div>
    <div class="mmSec"><h4>Frequency response</h4>${frSVG(M.fr || (dbFor(k) || row || {}).fr)}${(() => {
@@ -4628,9 +4743,9 @@ function openMicInfo(k, row) {
        ? `<p class="m">Traced from the maker's published chart${r.frPat ? ` (${esc(r.frPat)})` : ""}, relative to 1 kHz; about ±1 dB. ${r.frSrc ? r.frSrc.map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener">source${r.frSrc.length > 1 ? " " + (i + 1) : ""}</a>`).join(" · ") : ""}</p>`
        : "";
    })()}
-    <h4>Good for</h4><p>${[M.best, M.uses && M.uses !== M.best ? "Your notes: " + M.uses : ""].filter(Boolean).join("<br>") || "—"}</p>
-    <h4>Avoid</h4><p>${M.avoid || "—"}</p>
-    <h4>About it</h4><p>${M.ai || "—"}${M.notes ? `<br><span class="m">Your notes: ${M.notes}</span>` : ""}</p></div></div>`;
+    <h4>Good for</h4><p>${esc(M.best || "—")}</p>
+    <h4>Avoid</h4><p>${esc((M.avoid || "—").replace(/\s*\([^)]*your note[^)]*\)/gi, ""))}</p>
+    <h4>About it</h4><p>${esc(M.ai || "—")}</p></div></div>`;
   $("mmBox")
     .querySelectorAll("[data-mmpat]")
     .forEach(
@@ -4641,18 +4756,26 @@ function openMicInfo(k, row) {
         }),
     );
   // Photo / 3D model toggle (js/micmodel3d.js); the photo comes back when the card is rebuilt or the toggle is pressed again
-  if ($("mm3dBtn"))
+  if ($("mm3dBtn")) {
+    micModel3D.preload(k);
     $("mm3dBtn").onclick = () => {
       const b = $("mm3dBtn"), on = b.getAttribute("aria-pressed") !== "true";
       b.setAttribute("aria-pressed", on);
       b.classList.toggle("on", on);
       b.textContent = on ? "Photo" : "3D model";
-      if (on) micModel3D.open($("mmPic"), k);
+      if (on) {
+        const opened = micModel3D.open($("mmPic"), k);
+        const shared = micModel3D.sharedWith(k), note = $("mm3dShared");
+        note.hidden = !opened || !shared.length;
+        note.textContent = shared.length ? '3D model also used for: ' + shared.join(', ') + '.' : '';
+      }
       else {
         micModel3D.close();
         $("mmPic").innerHTML = micImg(k, M);
+        $("mm3dShared").hidden = true;
       }
     };
+  }
   $("mmPhoto").onchange = () => {
     const f = $("mmPhoto").files[0];
     if (!f) return;
@@ -4726,7 +4849,7 @@ const safeTime = (L) => {
       : `${Math.max(1, Math.round(m * 60))} s`;
 };
 function renderDb() {
-  const el_ = $("dbBody");
+  const el_ = $("loudnessBody");
   if (!el_) return;
   const marks = [];
   st.meters.forEach((mt, i) => {
@@ -4804,7 +4927,29 @@ function modelFromDb(r) {
     db: r,
   };
 }
-const dbF = { q: "", types: new Set(), txt: {}, min: {}, sel: {} };
+// Retail snapshots are reference prices, not live quotes. Pair prices are recorded per mic.
+const MIC_RETAIL = {
+  'Neumann KM 184': {usd:899,url:'https://www.sweetwater.com/store/detail/KM184--neumann-km-184-small-diaphragm-cardioid-microphone-matte-black',date:'2026-11-25'},
+  'Behringer C2': {usd:25.95,packSize:2,url:'https://www.sweetwater.com/store/detail/C2m--behringer-c-2-matched-studio-condenser-microphones-pair',date:'2026-11-25',note:'$51.90 per matched pair'},
+  'Samson CO2': {usd:89.995,packSize:2,url:'https://www.sweetwater.com/store/detail/C02--samson-c02-stereo-pair',date:'2026-11-25',note:'$179.99 per pair'},
+  'Rode NT5': {usd:229,url:'https://www.sweetwater.com/c105--Rode_Cardioid_Condenser_Microphones',date:'2026-11-25'},
+  'Shure SM57': {usd:109,url:'https://www.sweetwater.com/brand/shure/dynamic-microphones',date:'2026-11-25'},
+  'Shure SM58': {usd:109,url:'https://www.sweetwater.com/brand/shure/dynamic-microphones',date:'2026-11-25'},
+  'Shure Beta 58A': {usd:179,url:'https://www.sweetwater.com/brand/shure/dynamic-microphones',date:'2026-11-25'},
+  'Sennheiser e609': {usd:79,url:'https://www.sweetwater.com/store/detail/E609Silver--sennheiser-e-609-silver-dynamic-supercardioid-guitar-microphone',date:'2026-11-25'},
+  'Sennheiser e906': {usd:219,url:'https://www.sweetwater.com/store/detail/E609Silver--sennheiser-e-609-silver-dynamic-supercardioid-guitar-microphone',date:'2026-11-25'},
+  'Audix i5': {usd:105,url:'https://www.sweetwater.com/store/detail/E609Silver--sennheiser-e-609-silver-dynamic-supercardioid-guitar-microphone',date:'2026-11-25'},
+  'Audio Technica AT2035': {usd:159,url:'https://www.sweetwater.com/c105--Audio-Technica_Mono_Condenser_Microphones',date:'2026-11-25'},
+  'Audio Technica AT4040': {usd:329,url:'https://www.sweetwater.com/c105--Audio-Technica_Mono_Condenser_Microphones',date:'2026-11-25'},
+  'Audio Technica AT4050': {usd:769,url:'https://www.sweetwater.com/c105--Audio-Technica_Mono_Condenser_Microphones',date:'2026-11-25'},
+  'Neumann TLM 103': {usd:1295,url:'https://www.sweetwater.com/brand/neumann/microphones-wireless',date:'2026-11-25'},
+};
+function micRetail(r) { const key=keyForDb(r); return (inv().micRetail || {})[key] || r.retailPrice || MIC_RETAIL[key] || MIC_RETAIL[r.b+' '+r.m] || null; }
+function micRetailAmount(p) { const pack=p.packSize || (/\bpair\b/i.test(p.note || '') ? 2 : 1); return Math.round(p.usd*pack/10)*10/pack; }
+function micPriceBand(p, values) { if(!p || !Number.isFinite(p.usd) || !values.length) return 0; const min=Math.min(...values), max=Math.max(...values); return min===max ? 1 : Math.max(1,Math.min(5,Math.floor((p.usd-min)/(max-min)*5)+1)); }
+function micRetailHTML(r, values) { const p=micRetail(r); if (!p || !Number.isFinite(p.usd)) return '<span class="m">—</span>'; const known=values || MICDB.map(micRetail).filter(Boolean).map(x=>x.usd).filter(Number.isFinite), band=micPriceBand(p,known), title=`Retail: $${p.usd.toFixed(2)} per mic (rounded ~$${micRetailAmount(p)}) · checked ${p.date}${p.note ? ' · '+p.note : ''}`; return `<a href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(title)}" aria-label="${esc('$'.repeat(band)+' · '+title)}">${'$'.repeat(band)}</a>`; }
+function micRetailFullHTML(r) { const p=r && micRetail(r); if(!p || !Number.isFinite(p.usd)) return '<span class="m">No sourced retail price yet.</span>'; const title=`${p.note ? p.note+' · ' : ''}checked ${p.date}`; return `<a href="${esc(p.url)}" target="_blank" rel="noopener">$${p.usd.toFixed(2)} per mic</a> <span class="m">(${esc(title)}; rounded ~$${micRetailAmount(p)} per mic)</span>`; }
+const dbF = { q: "", ownedOnly: false, types: new Set(), txt: {}, min: {}, sel: {} };
 // tags: attributes that don't need their own column; picked like store filters and still searchable
 function tagsOf(r) {
   const T = [],
@@ -4839,6 +4984,7 @@ const MICTAGS = new Map(MICDB.map((r) => [r, tagsOf(r)])),
 function dbRows(skipTags) {
   const q = dbF.q.toLowerCase().replace(/\s+/g, "");
   return MICDB.filter((r) => {
+    if (dbF.ownedOnly && !((MODELS[keyForDb(r)] || {}).n > 0)) return false;
     const tg = micTags(r);
     if (!skipTags && dbF.tags && dbF.tags.size && ![...dbF.tags].every((x) => tg.includes(x))) return false;
     if (dbF.tagTxt && !tg.join(" ").toLowerCase().includes(dbF.tagTxt.toLowerCase())) return false;
@@ -4906,7 +5052,7 @@ function renderTagBar() {
 }
 function renderDbGrid() {
   renderTagBar();
-  const rows = dbRows();
+  const rows = dbRows(), prices=MICDB.map(micRetail).filter(Boolean).map(p=>p.usd).filter(Number.isFinite);
   $("dbCount").textContent = `${rows.length} of ${MICDB.length} mics`;
   $("dbBody").innerHTML =
     rows
@@ -4914,15 +5060,15 @@ function renderDbGrid() {
         const k = keyForDb(r),
           own = MODELS[k] ? MODELS[k].n : 0,
           add = inv().micAdd[k] || 0;
-        return `<tr><td>${esc(r.b)}</td><td><b>${esc(r.m)}</b>${r.aka ? `<div class="m" title="Also listed as">aka ${esc(r.aka.join(", "))}</div>` : ""}</td><td style="white-space:normal;min-width:160px">${micTags(
+        return `<tr><td><button class="hb" data-dbinfo="${MICDB.indexOf(r)}" aria-label="Info about ${esc(r.b)} ${esc(r.m)}">ⓘ</button></td><td>${esc(r.b)}</td><td><b>${esc(r.m)}</b>${r.aka ? `<div class="m" title="Also listed as">aka ${esc(r.aka.join(", "))}</div>` : ""}</td><td style="white-space:normal;min-width:160px">${micTags(
           r,
         )
           .map((x) => `<span class="tag ${dbF.tags && dbF.tags.has(x) ? "on" : ""}" data-tagclick="${x}">${x}</span>`)
           .join(
             "",
-          )}</td><td>${r.t}</td><td title="${r.p}">${r.p.length > 26 ? r.p.slice(0, 25) + "…" : r.p}</td><td>${r.s ?? "—"}</td><td>${r.x ?? "—"}${r.xp ? ` / ${r.xp}` : ""}</td><td>${r.pw}</td><td>${r.prod}</td><td title="${r.u}">${r.u.length > 30 ? r.u.slice(0, 29) + "…" : r.u}</td><td>${own}${add ? ` <span class="badge">+${add}</span>` : ""}</td><td><button data-dbadd="${MICDB.indexOf(r)}">${own || add ? "+1" : "Add"}</button><button class="hb" data-dbinfo="${MICDB.indexOf(r)}" aria-label="Info about ${esc(r.b)} ${esc(r.m)}">ⓘ</button></td></tr>`;
+          )}</td><td>${r.t}</td><td title="${r.p}">${r.p.length > 26 ? r.p.slice(0, 25) + "…" : r.p}</td><td>${r.s ?? "—"}</td><td>${r.x ?? "—"}${r.xp ? ` / ${r.xp}` : ""}</td><td>${r.pw}</td><td>${r.prod}</td><td title="${r.u}">${r.u.length > 30 ? r.u.slice(0, 29) + "…" : r.u}</td><td>${micRetailHTML(r,prices)}</td><td>${own}${add ? ` <span class="badge">+${add}</span>` : ""}</td><td><button data-dbadd="${MICDB.indexOf(r)}">${own || add ? "+1" : "Add"}</button></td></tr>`;
       })
-      .join("") || `<tr><td colspan="12" class="m">No mics match. Clear a filter or try a shorter search.</td></tr>`;
+      .join("") || `<tr><td colspan="14" class="m">No mics match. Clear a filter or try a shorter search.</td></tr>`;
   $("dbBody")
     .querySelectorAll("[data-dbadd]")
     .forEach(
@@ -4930,6 +5076,7 @@ function renderDbGrid() {
         (b.onclick = () => {
           const r = MICDB[+b.dataset.dbadd],
             k = keyForDb(r);
+          const price = micRetail(r); if (price) { inv().micRetail ||= {}; inv().micRetail[k] ||= {...price}; }
           if (!MODELS[k]) {
             const M = modelFromDb(r);
             inv().custom[k] = M;
@@ -4952,7 +5099,18 @@ function renderDbGrid() {
     );
 }
 $("umDet").addEventListener("toggle", () => $("umDet").open && userMicsUI.render()); // Add a mic with its specs (js/usermics.js)
+function openAddMic() {
+  if (!$('nmBrand')) renderInvTabs();
+  $('addMicModal').hidden = false;
+  $('addMicClose').focus();
+}
+function closeAddMic() { $('addMicModal').hidden = true; $('addMicOpen').focus(); }
+$('addMicOpen').addEventListener('click', openAddMic);
+$('addMicClose').addEventListener('click', closeAddMic);
+$('addMicModal').addEventListener('click', e => { if (e.target === $('addMicModal')) closeAddMic(); });
+$('addMicModal').addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeAddMic(); } });
 (function initDbGrid() {
+  $('dbOwnedOnly').addEventListener('change', () => { dbF.ownedOnly = $('dbOwnedOnly').checked; renderDbGrid(); });
   const types = [...new Set(MICDB.map((r) => typeNorm(r.t)))].sort();
   $("dbTypes").innerHTML = types
     .map((t) => `<label style="display:block;white-space:nowrap"><input type="checkbox" value="${t}"> ${t}</label>`)
@@ -5709,9 +5867,12 @@ $("nsKind").innerHTML = Object.entries(NS_KIND)
   .map(([k, [l]]) => `<option value="${k}">${l}</option>`)
   .join("");
 $("nsAdd").onclick = () => {
-  const kind = $("nsKind").value,
+  const selectedKind = $("nsKind").value,
+    custom = selectedKind.startsWith('personal:') ? (setting('planner.customInstruments') || []).find(x => x.id === selectedKind.slice(9)) : null,
+    kind = custom ? custom.kind : selectedKind,
     n = +$("nsN").value,
-    name = $("nsName").value.trim() || NS_KIND[kind][0];
+    name = $("nsName").value.trim() || (custom ? custom.name : (NS_KIND[kind] || [])[0]);
+  if (!name || !KIND[kind] || (!custom && !NS_KIND[kind])) { $("nsErr").textContent = 'Choose or create an instrument first.'; return; }
   if (!(n >= 1 && n <= 200 && Number.isInteger(n))) {
     $("nsErr").textContent = "Players: a whole number from 1 to 200.";
     return;
@@ -5729,13 +5890,14 @@ $("nsAdd").onclick = () => {
       l: name,
       kind,
       n,
-      a: NS_KIND[kind][1],
+      a: custom ? custom.density : NS_KIND[kind][1],
       v: c.v,
       u: c.u,
       shape: n <= 8 ? "block" : "arc",
       rot: 0,
       lock: null,
     };
+  if (custom) { G.footprint = custom.footprint.slice(); G.customInstrument = {id:custom.id, name:custom.name}; }
   st.groups.push(G);
   sel = { t: "g", k: G.k };
   heatDirty = true;
@@ -5835,7 +5997,8 @@ document.addEventListener("keydown", (e) => {
 /* ---------- docking windows ---------- */
 const WINS = {
   view: "View",
-  layout: "Layout",
+  space: "Space",
+  layout: "Instrumentation",
   mics: "Mics",
   cables: "Cables",
   sound: "Sound",
@@ -5855,11 +6018,12 @@ const WINS = {
   console: "Console",
   roadmap: "Future improvements",
   guide: "Mic technique guide",
+  processing: "Processing techniques",
   file: "Layout file",
   help: "Help",
 };
 const DOCK0 = () => ({
-  left: [["view", "layout", "mics", "cables", "sound"]],
+  left: [["view", "space", "layout", "mics", "cables", "sound"]],
   right: [["inspector", "inventory"]],
   bottom: [["playback", "waterfall", "console", "dbchart", "reports"]],
   center: [],
@@ -5967,7 +6131,7 @@ function showWin(id) {
   if (toolOf(id) !== TOOL) switchTool(toolOf(id)); // a window opens in the tool that owns it
   const w = whereIs(id);
   if (w.hidden) {
-    const last = DK.last[id] || { side: "right" };
+    const last = DK.last[id] || { side: id === "space" ? "left" : "right" };
     if (last.float) DK.floats.push({ id, x: 120, y: 60, w: 360, h: 320 });
     else if (last.side === "center") {
       DK.center.push(id);
@@ -6385,7 +6549,7 @@ function closeMenus() {
 function buildWinMenu() {
   const open = new Set([...$("winMenu").querySelectorAll(".winCat[open]")].map((n) => n.dataset.cat));
   const cats = [
-    ["Workspace", ["view", "layout", "mics", "cables", "sound", "inspector"]],
+    ["Workspace", ["view", "space", "layout", "mics", "cables", "sound", "inspector"]],
     ["Inventory", ["inventory", "gear", "micdb"]],
     ["Analysis", ["playback", "waterfall", "dbchart", "reports", "console"]],
     ["Tools", ["guide", "file", "help"]], // Future improvements is in the Help menu; preferences are in Edit > Options
@@ -6427,6 +6591,7 @@ function buildWinMenu() {
 function syncMenus() {
   document.querySelectorAll("[data-check]").forEach((b) => b.classList.toggle("on", $(b.dataset.check).checked));
   $("heatQ").value = $("heat").value;
+  $("heatView").value = $("heat").value;
   document
     .querySelectorAll('[data-act^="heat:"]')
     .forEach((b) => b.classList.toggle("on", b.dataset.act === "heat:" + $("heat").value));
@@ -6635,6 +6800,10 @@ function bindMenus() {
     $("heat").value = $("heatQ").value;
     $("heat").dispatchEvent(new Event("change"));
   };
+  $("heatView").onchange = () => {
+    $("heat").value = $("heatView").value;
+    $("heat").dispatchEvent(new Event("change"));
+  };
   ["tSight", "tPhase", "tCont"].forEach((i) =>
     $(i).addEventListener("change", () => {
       heatDirty = true;
@@ -6649,9 +6818,29 @@ function bindMenus() {
 }
 
 ["tPeople", "tMics", "tPolar", "tCables", "tSpec", "tWeb"].forEach((i) => ($(i).onchange = () => draw(true)));
+$('tWeb').addEventListener('change', () => {
+  if (!$('tWeb').checked) return;
+  if (!$('tMics').checked || (!$('v3').hidden && !$('s3mic').checked)) status('Show mics to display the bleed web.');
+  else if ($('v3').hidden && !$('gWeb').children.length) status('No bleed links within 10 dB for the section mics.');
+});
+$('tCont').addEventListener('change', () => {
+  if (!$('tCont').checked) return;
+  const mode=$('heat').value;
+  if (mode==='off') status('Choose a direct sound, total sound or timing smear heatmap to show contours.');
+  else if (mode==='tone' || mode==='cover') status('Contours are available for direct sound, total sound and timing smear heatmaps.');
+});
+let heatStatusFlashTimer;
 $("heat").onchange = () => {
+  $("heatQ").value = $("heat").value;
+  $("heatView").value = $("heat").value;
   heatDirty = true;
   draw();
+  if ($('heat').value === 'off') status('Heatmap is off.');
+  else if ($('v3').hidden && lastF) status(heatLegend(lastF.F, lastF.mode, +$('hz').value));
+  else status('Updating heatmap…');
+  $('status').classList.add('heatStatusFlash');
+  clearTimeout(heatStatusFlashTimer);
+  heatStatusFlashTimer = setTimeout(() => $('status').classList.remove('heatStatusFlash'), 1200);
 };
 $("hz").onchange = () => {
   const z = +$("hz").value;

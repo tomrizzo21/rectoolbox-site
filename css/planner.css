@@ -220,13 +220,13 @@ details.msel > summary {
 }
 .mmGrid {
   display: grid;
-  grid-template-columns: 200px 1fr 1fr;
+  grid-template-columns: minmax(240px, 1.2fr) 1fr 1fr;
   gap: 16px;
   margin-top: 12px;
 }
 .mmPic {
-  width: 200px;
-  height: 200px;
+  width: 100%;
+  height: 260px;
   border: 1px solid var(--rule);
   border-radius: 4px;
   display: flex;
@@ -260,6 +260,31 @@ details.msel > summary {
   text-transform: none;
   color: var(--red);
 }
+.panelHelp { text-align:right; margin:0 0 4px; }
+.panelHelp summary { cursor:pointer; color:var(--mute); font-size:12px; }
+.panelHelp p { text-align:left; }
+.instrumentBox { width:min(1200px,96vw); }
+.instrumentBox .tw { overflow:auto; max-height:65vh; }
+.instrumentScrollTop { overflow-x:auto; overflow-y:hidden; position:sticky; top:0; z-index:2; background:var(--card); }
+.instrumentScrollTop > div { height:1px; }
+.instrumentBox thead th { position:sticky; top:0; background:var(--card); z-index:1; }
+.instrumentBox [data-section-delete] { color:var(--red); }
+.footprintModal { z-index:110; }
+.footprintBox { width:min(500px,94vw); }
+.footDirection { text-align:center; color:var(--mute); font-size:12px; }
+.footprintGrid { display:grid; grid-template-columns:repeat(12,1fr); position:relative; width:min(360px,75vw); aspect-ratio:1; margin:5px auto; border:1px solid var(--rule); }
+.footprintGrid button { padding:0; min-width:0; border:1px solid var(--rule); border-radius:0; background:var(--field); }
+.footprintGrid button[aria-pressed="true"] { background:var(--mic); }
+.footprintGrid button:focus-visible { outline:2px solid var(--ink); outline-offset:-2px; z-index:1; }
+.footprintPerson { position:absolute; left:50%; top:50%; width:25%; height:16.6667%; transform:translate(-50%,-50%); pointer-events:none; z-index:2; }
+.footprintPerson svg { width:100%; height:100%; display:block; overflow:visible; }
+.plannerContext { position:fixed; z-index:1200; min-width:220px; max-width:min(340px,95vw); max-height:80vh; overflow:auto; background:var(--card); color:var(--ink); border:1px solid var(--rule); border-radius:4px; box-shadow:0 6px 24px #0006; padding:4px; }
+.plannerContext button { display:block; width:100%; text-align:left; border:0; background:transparent; color:inherit; padding:6px 9px; }
+.plannerContext button input { pointer-events:none; margin:0 7px 0 0; accent-color:var(--mic); vertical-align:middle; }
+.plannerContext .ctxSubTrigger { display:flex; justify-content:space-between; }
+.plannerContext button:hover, .plannerContext button:focus { background:var(--hover, var(--field)); outline:1px solid var(--mic); }
+.plannerContext .ctxTitle { padding:4px 9px; color:var(--mute); font-size:12px; }
+.plannerContext hr { border:0; border-top:1px solid var(--rule); margin:3px 0; }
 .mmSec p {
   margin: 0;
 }
@@ -352,11 +377,12 @@ body {
 #app > #toolbar {
   grid-row: 2;
 }
+#app > #workflow { grid-row: 3; }
 #app > #main {
-  grid-row: 3;
+  grid-row: 4;
 }
 #app > #statusbar {
-  grid-row: 4;
+  grid-row: 5;
 }
 body:not([data-tool="planner"]) [data-planner-only],
 body:not([data-tool="planner"]) #toolbar {
@@ -375,9 +401,16 @@ body:not([data-tool="planner"]) #toolbar {
   min-width: 0;
   height: 100vh;
   display: grid;
-  grid-template-rows: auto auto 1fr 22px;
+  grid-template-rows: auto auto auto 1fr 22px;
   padding-top: env(safe-area-inset-top, 0px);
 }
+#workflow { display:flex; align-items:center; gap:6px; min-width:0; padding:3px 6px; background:var(--card); border-bottom:1px solid var(--rule); }
+#workflowSteps { display:flex; align-items:center; gap:3px; overflow-x:auto; min-width:0; }
+#workflowSteps[hidden] { display:none; }
+#workflow button { white-space:nowrap; padding:3px 7px; }
+#workflow button[aria-current="step"] { border-color:var(--mic); color:var(--mic); }
+.workflow-label { color:var(--muted, var(--ink)); font-size:12px; }
+#workflowToggle { margin-left:auto; }
 #menubar {
   display: flex;
   align-items: center;
@@ -601,6 +634,11 @@ body:not([data-tool="planner"]) #toolbar {
   border-color: var(--mic);
   color: #fff;
 }
+.selectionPicker { position:relative; }
+.selectionModeMenu { position:absolute; top:100%; right:0; z-index:20; min-width:175px; background:var(--card); border:1px solid var(--rule); border-radius:4px; padding:3px; box-shadow:0 6px 18px #0006; }
+.selectionModeMenu button { display:block; width:100%; white-space:nowrap; text-align:left; color:var(--ink); }
+.selectionModeMenu button[aria-checked="true"] { background:var(--field); color:var(--mic); }
+.plannerSelectionOverlay { position:fixed; inset:0; width:100vw; height:100vh; pointer-events:none; z-index:100; }
 .fam {
   display: grid;
   grid-template-columns: 110px 1fr 34px;
@@ -872,6 +910,12 @@ body:not([data-tool="planner"]) #toolbar {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+#status.heatStatusFlash {
+  background: color-mix(in srgb, var(--mic) 30%, var(--card));
+  color: var(--ink);
+  outline: 1px solid var(--mic);
+  border-radius: 3px;
+}
 .xlr i {
   font-style: normal;
 }
@@ -1067,6 +1111,22 @@ th {
 .tw {
   overflow-x: auto;
 }
+/* The database's table takes only the height left after its filters and actions. */
+#centerBody[data-document="1"]:has(> .micDbPane),
+.db:has(> .micDbPane) { overflow: hidden; }
+.micDbPane { height: 100%; min-height: 0; display: flex; flex-direction: column; }
+.micDbPane > .micDbGrid { flex: 1 1 0; min-height: 0; overflow: auto; }
+.processingGuide { max-width: 1100px; }
+.processingGuide h2 { margin: 0 0 10px; }
+.procDevice { border: 1px solid var(--line2); border-radius: 6px; background: var(--field); padding: 14px; }
+.procDeviceHead { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.procControls { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 14px; }
+.procControl { display: flex; flex: 1 1 105px; max-width: 150px; align-items: center; flex-direction: column; gap: 6px; font-size: 12px; }
+.procControlName { font-weight: 600; }
+.procKnob { display: grid; place-items: center; width: 64px; height: 64px; border: 3px solid var(--mic); border-radius: 50%; background: var(--card); color: var(--ink); font-weight: 600; }
+.procControl input { width: 100%; }
+.procHelp, .procPresetHelp { border-left: 3px solid var(--mic); background: var(--field); padding: 8px 12px; margin-top: 10px; }
+.procHelp p { margin: 4px 0 0; }
 #v3 {
   position: absolute;
   inset: 0;
@@ -1927,6 +1987,12 @@ kbd {
   font-size: 10px;
   color: var(--mute);
 }
+.fcNameCompact { display: block; min-width: 0; }
+.fcNameLine { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.fcNameLine b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.fcCompactLevel { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; flex-shrink: 0; color: var(--mute); font-size: 10px; white-space: nowrap; }
+.fcCompactLevel .fcLvl { width: 25px; margin: 0; }
+.fcNameCompact .fcSub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Account panel (js/account.js) */
 .acctBox {

@@ -8,6 +8,49 @@
   const tgt = { x: VMAX / 2, y: 0, z: 90 };
   let sph = { r: 230, th: -0.9, ph: 0.95 };
   const cv = $("c3");
+  let measure3d = null, measureMesh = null;
+  function disposeMeasure() {
+    if (!measureMesh) return;
+    scene.remove(measureMesh);
+    measureMesh.traverse(o => { if(o.geometry) o.geometry.dispose(); if(o.material) { if(o.material.map) o.material.map.dispose(); o.material.dispose(); } });
+    measureMesh = null;
+  }
+  function makeMeasure() {
+    if (!scene || !measure3d) return;
+    const [a,b] = measure3d, group = new THREE.Group();
+    const pts = [new THREE.Vector3(VMAX-a.v,.25,a.u),new THREE.Vector3(VMAX-b.v,.25,b.u)];
+    group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:theme.hex('--mic',0x4b3fb0),depthTest:false})));
+    const canvas=document.createElement('canvas'); canvas.width=256; canvas.height=64;
+    const ctx=canvas.getContext('2d'); ctx.fillStyle='rgba(0,0,0,.75)';ctx.fillRect(0,0,256,64);ctx.fillStyle='white';ctx.font='bold 36px sans-serif';ctx.textAlign='center';ctx.fillText(Math.hypot(a.v-b.v,a.u-b.u).toFixed(1)+' ft',128,45);
+    const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(canvas),transparent:true,depthTest:false}));
+    sprite.position.set((pts[0].x+pts[1].x)/2,1,(pts[0].z+pts[1].z)/2); sprite.scale.set(8,2,1); group.add(sprite); group.renderOrder=100;
+    measureMesh=group;scene.add(group);
+  }
+  window.setPlannerMeasurement3d = (a,b) => { disposeMeasure(); measure3d=a&&b?[a,b]:null; if(measure3d) makeMeasure(); if(R && !$('v3').hidden) render(); };
+  window.planner3dPick = (clientX, clientY) => {
+    if (!cam || !scene) return null;
+    const r = cv.getBoundingClientRect();
+    const ray = new THREE.Raycaster(), p = new THREE.Vector2((clientX-r.left)/r.width*2-1, -(clientY-r.top)/r.height*2+1);
+    ray.setFromCamera(p, cam);
+    const hits = ray.intersectObjects(scene.children, false);
+    const hit = hits.find(h => h.object.userData.plannerMic || h.object.userData.plannerGroup);
+    if (!hit) return null;
+    return hit.object.userData.plannerMic ? {t:'m',k:hit.object.userData.plannerMic} : {t:'g',k:hit.object.userData.plannerGroup};
+  };
+  window.planner3dFloorPoint = (clientX, clientY) => {
+    if (!cam || !R) return null;
+    const r = cv.getBoundingClientRect();
+    if (!r.width || !r.height) return null;
+    const pointer = new THREE.Vector2((clientX - r.left) / r.width * 2 - 1, -(clientY - r.top) / r.height * 2 + 1),
+      ray = new THREE.Raycaster(), point = new THREE.Vector3();
+    ray.setFromCamera(pointer, cam);
+    return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), point) ? {v: VMAX - point.x, u: point.z} : null;
+  };
+  window.planner3dScreenPoint = (v,u) => {
+    if (!cam || !R) return null; const rect=cv.getBoundingClientRect(), p=new THREE.Vector3(VMAX-v,0,u).project(cam);
+    if(p.z < -1 || p.z > 1) return null;
+    return [rect.left+(p.x+1)*rect.width/2,rect.top+(1-p.y)*rect.height/2];
+  };
   const P3 = (v, u, y) => new THREE.Vector3(VMAX - v, y || 0, u);
   const CABLE_Y = 0.12; // cables lie on the floor in 3D, hand-drawn or not (docs/CABLE_ROUTING_PLAN.md)
   const cableLine = (pts, color, kind) => {
@@ -59,8 +102,44 @@
       depthWrite: o >= 1,
     });
   }
+  function refreshSpectra() {
+    if (!scene) return;
+    scene.children.filter(o=>o.name==='groupSpectrum').forEach(o=>{ scene.remove(o); if(o.material.map) o.material.map.dispose(); o.material.dispose(); });
+    if (!$('tSpec').checked) return;
+    for (const G of st.groups.filter(g => g.spectrumHidden !== true)) {
+      const K=KIND[G.kind], d=K.bp.map(dB), mx=Math.max(...d), c=document.createElement('canvas'); c.width=128; c.height=48;
+      const x=c.getContext('2d'); x.fillStyle='rgba(0,0,0,.35)'; x.fillRect(0,0,128,48);
+      const style=G.spectrumStyle || spPref().style;
+      if(style==='line'||style==='area') {
+        x.beginPath(); d.forEach((v,i)=>{const px=4+i*17,py=44-Math.max(2,Math.min(1,(v-mx+40)/40)*40); if(i)x.lineTo(px,py);else x.moveTo(px,py);});
+        x.strokeStyle=css('--mic'); x.lineWidth=2; x.stroke();
+        if(style==='area') {x.lineTo(123,44);x.lineTo(4,44);x.closePath();x.fillStyle='rgba(128,110,220,.35)';x.fill();}
+      } else d.forEach((v,i)=>{const h=Math.max(2,Math.min(1,(v-mx+40)/40)*40);x.fillStyle=bandColor(i);x.fillRect(4+i*15,44-h,12,h);});
+      const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false,transparent:true}));
+      sp.scale.set(16,6,1);sp.position.copy(P3(G.v,G.u,(K.h||5)+9));sp.name='groupSpectrum';sp.userData.sectionId=G.k;sp.userData.spectrumStyle=style;scene.add(sp);
+    }
+  }
+  window.refreshPlannerSpectra3d = () => { if (!R || $('v3').hidden) return; refreshSpectra(); render(); };
+  window.refreshPlannerScene3d = () => { if (R && !$('v3').hidden) build(); };
+  function refreshBleedWeb() {
+    if (!scene) return;
+    scene.children.filter(o => o.name === 'bleedWeb').forEach(o => { scene.remove(o); o.geometry.dispose(); o.material.dispose(); });
+    if (!$('tWeb').checked || !$('tMics').checked || !$('s3mic').checked) return;
+    for (const m of st.mics) {
+      if (!m.g || !gOf(m.g) || !MODELS[m.model]) continue;
+      const p=micPos(m), M=MODELS[m.model], sp=soundAt({...p,z:micZ(m)}, {mic:1,aim:micAim(m)*DEG,a:M.pat==='xy'?0.5:(PATS[m.pat]??0.5),xy:M.pat==='xy'}), own=ownSum(sp.by,m.g);
+      for (const [k,x] of Object.entries(sp.by).filter(([k])=>!memberKeys(m.g).includes(k)).sort((a,b)=>b[1]-a[1]).slice(0,2)) {
+        const rel=dB(x)-dB(own), G=gOf(k); if(rel < -10 || !G) continue;
+        const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints([P3(p.v,p.u,micZ(m)),P3(G.v,G.u,(KIND[G.kind].h||5)/2)]),new THREE.LineBasicMaterial({color:KIND[G.kind].c,transparent:true,opacity:0.75,depthTest:false}));
+        line.name='bleedWeb'; line.renderOrder=10; scene.add(line);
+      }
+    }
+  }
+  window.__bleedWeb3d = () => scene ? scene.children.filter(o=>o.name==='bleedWeb').length : 0;
+  window.plannerSpectra3dState = () => scene ? scene.children.filter(o=>o.name==='groupSpectrum').map(o=>({id:o.userData.sectionId,style:o.userData.spectrumStyle})) : [];
   function build(skipHeat = false) {
     if (!R) return;
+    disposeMeasure();
     while (scene.children.length > 2) scene.remove(scene.children[2]);
     R.setClearColor(css("--bg"));
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(VMAX, UMAX - U0), mat(css("--field"), 1));
@@ -91,7 +170,8 @@
         const q = toField(G, x * k, y * k);
         return new THREE.Vector2(VMAX - q.v, -q.u);
       });
-      const shp = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(pts)), mat(K.c, 0.35));
+      const selected = window.plannerSelection?.has(G.k);
+      const shp = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(pts)), mat(selected ? theme.hex('--mic',0x4b3fb0) : K.c, selected ? 0.58 : 0.35));
       shp.rotation.x = -Math.PI / 2;
       shp.position.y = 0.08;
       shp.userData.plannerGroup = G.k;
@@ -108,6 +188,14 @@
         });
         im.userData.plannerGroup = G.k;
         scene.add(im);
+        {
+          const edges = footprintEdges(G), points = [];
+          pp.forEach(q => {
+            edges.forEach(([a,b]) => [a,b].forEach(([d,w]) => points.push(P3(q.v + q.fv*d - q.fu*w, q.u + q.fu*d + q.fv*w, (q.e || 0) + .15))));
+          });
+          const footprint = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({color:K.c, transparent:true, opacity:.7}));
+          scene.add(footprint);
+        }
         if (!K.drum && !K.cym) {
           const bell = new THREE.SphereGeometry(K.bell ? 1.3 : 0.45, 8, 6);
           const bm = new THREE.InstancedMesh(bell, mat(0xd9b44a, 1), pp.length);
@@ -121,37 +209,17 @@
         }
       }
     }
-    // Group spectra (View › Group spectra): a small bar chart floating above each section, always facing the camera.
-    if ($("tSpec").checked)
-      for (const G of st.groups) {
-        const K = KIND[G.kind],
-          d = K.bp.map(dB),
-          mx = Math.max(...d),
-          c = document.createElement("canvas");
-        c.width = 128;
-        c.height = 48;
-        const x = c.getContext("2d");
-        x.fillStyle = "rgba(0,0,0,0.35)";
-        x.fillRect(0, 0, 128, 48);
-        d.forEach((v, i) => {
-          const hgt = Math.max(2, Math.min(1, (v - mx + 40) / 40) * 40);
-          x.fillStyle = bandColor(i);
-          x.fillRect(4 + i * 15, 44 - hgt, 12, hgt);
-        });
-        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true }));
-        sp.scale.set(16, 6, 1);
-        sp.position.copy(P3(G.v, G.u, (K.h || 5) + 9));
-        sp.name = "groupSpectrum";
-        scene.add(sp);
-      }
+    refreshSpectra();
     if ($("s3mic").checked) {
       const res = solve();
       for (const m of st.mics) {
         const q = micPos(m);
         const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, m.h, 6), mat(0x444444, 1));
+        stand.userData.plannerMic = m.id;
         stand.position.copy(P3(q.v, q.u, m.h / 2));
         scene.add(stand);
         const head = new THREE.Mesh(new THREE.SphereGeometry(0.45, 12, 8), mat(theme.hex("--mic", 0x4b3fb0), 1));
+        head.userData.plannerMic = m.id;
         head.position.copy(P3(q.v, q.u, m.h));
         scene.add(head);
         // Pickup field and aim line (BACKLOG B0, js/pickup3d.js): aimed along the mic's floor angle, tilted down to
@@ -182,6 +250,7 @@
         scene.add(bx);
       }
     }
+    refreshBleedWeb();
     if (!skipHeat) slices();
     built = true;
     dirty = true;
@@ -235,6 +304,17 @@
     };
     const F = sliceCache.F;
     addFloor(0.035, 0.94);
+    if ($('tCont').checked && mode !== 'tone' && mode !== 'cover') {
+      const step = mode === 'delay' ? 10 : 3, points = [], at = (i,j) => F.val[i*F.nu+j];
+      for (let level=Math.ceil(F.mn/step)*step; level<=F.mx; level+=step)
+        for (let i=0;i<F.nv-1;i++) for(let j=0;j<F.nu-1;j++) {
+          const values=[at(i,j),at(i+1,j),at(i+1,j+1),at(i,j+1)];
+          const corners=[[i,j],[i+1,j],[i+1,j+1],[i,j+1]], hits=[];
+          for(let edge=0;edge<4;edge++) { const next=(edge+1)%4, a=values[edge], b=values[next]; if((a>level)===(b>level)) continue; const t=(level-a)/(b-a), x=corners[edge][0]+t*(corners[next][0]-corners[edge][0]), y=corners[edge][1]+t*(corners[next][1]-corners[edge][1]); hits.push(P3((x+.5)*4,U0+(y+.5)*4,0.12)); }
+          for(let k=0;k+1<hits.length;k+=2) points.push(hits[k],hits[k+1]);
+        }
+      if(points.length) { const lines=new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(points),new THREE.LineBasicMaterial({color:css('--ink'),transparent:true,opacity:.65,depthTest:false})); lines.name='heatContours'; lines.renderOrder=11; scene.add(lines); sliceObjs.push(lines); }
+    }
     if ($("s3vol").checked) {
       [2.5, 5, 7.5].forEach((z) => addFloor(z, 0.11));
     }
@@ -301,6 +381,7 @@
     }
     $("status").textContent =
       heatLegend(F, mode, h) +
+      ($('tCont').checked && (mode === 'tone' || mode === 'cover') ? ' · contours require direct sound, total sound or timing smear' : '') +
       (ax !== "off" ? " · wall slice uses its own colour range" : "") +
       ($("s3vol").checked ? " · 3D heat volume shown as translucent height layers" : "");
     dirty = true;
@@ -308,6 +389,7 @@
   }
   function render() {
     if (!R || $("v3").hidden) return;
+    if (measure3d && !measureMesh) makeMeasure();
     const w = cv.clientWidth,
       h = cv.clientHeight;
     if (cv.width !== Math.round(w * R.getPixelRatio()) || cv.height !== Math.round(h * R.getPixelRatio())) {
@@ -351,12 +433,19 @@
     cv.addEventListener("contextmenu", (e) => e.preventDefault());
     cv.addEventListener("pointerdown", (e) => {
       activePointer = e.pointerId;
-      if (e.button === 0 && !e.shiftKey) {
+      if (e.button === 0 && !e.shiftKey && window.plannerSelection?.mode() !== 'hand') {
+        const target = window.planner3dPick(e.clientX, e.clientY);
+        if (target) {
+          window.plannerSelection?.clear(false);
+          sel = target;
+          focusInspector();
+          draw(true);
+        }
         const r = cv.getBoundingClientRect(),
           m = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, (-(e.clientY - r.top) / r.height) * 2 + 1),
           rc = new THREE.Raycaster();
         rc.setFromCamera(m, cam);
-        const hit = rc.intersectObjects(scene.children, false).find((h) => h.object.userData.plannerGroup);
+        const hit = target?.t === 'g' && rc.intersectObjects(scene.children, false).find((h) => h.object.userData.plannerGroup === target.k);
         const p = floorPoint(e);
         if (hit && p) {
           const G = gOf(hit.object.userData.plannerGroup);
@@ -369,7 +458,7 @@
           }
         }
       }
-      dr = { x: e.clientX, y: e.clientY, pan: e.button === 2 || e.shiftKey };
+      dr = { x: e.clientX, y: e.clientY, pan: e.button === 2 || e.shiftKey || window.plannerSelection?.mode() === 'hand' };
       cv.setPointerCapture(e.pointerId);
     });
     cv.addEventListener("pointermove", (e) => {
@@ -496,6 +585,8 @@
   $("s3ax").onchange = () => queueSlices();
   $("s3p").oninput = () => queueSlices(80);
   $("tPeople").addEventListener("change", () => build()); // one People switch for 2D and 3D
+  ['tWeb','tMics','s3mic'].forEach(id => $(id).addEventListener('change', () => { if (R && !$('v3').hidden) { refreshBleedWeb(); if(id==='tWeb' && $('tWeb').checked && $('tMics').checked && $('s3mic').checked && !window.__bleedWeb3d()) status('No bleed links within 10 dB for the section mics.'); render(); } }));
+  $('tCont').addEventListener('change', () => { if (R && !$('v3').hidden) queueSlices(); });
   $("s3mic").onchange = () => build();
   $("s3pick").onchange = () => build();
   $("s3aim").onchange = () => build();

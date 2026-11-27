@@ -8,6 +8,7 @@ const ICON = {
     '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="10" r="1.6"/><circle cx="15" cy="9" r="1.6"/><circle cx="11" cy="15" r="1.6"/><path d="M8 10l3 5 4-6"/>',
   guide:
     '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/>',
+  processing: '<path d="M4 5h16v14H4zM8 8v8M12 8v8M16 8v8"/><circle cx="8" cy="11" r="1.5"/><circle cx="12" cy="14" r="1.5"/><circle cx="16" cy="10" r="1.5"/>',
   inventory: '<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
   micdb:
     '<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',
@@ -25,7 +26,7 @@ const TOOLS = {
   planner: {
     name: "Setup planner",
     tip: "Lay out sections, mics, cables and sound",
-    wins: ["view", "layout", "mics", "cables", "sound", "inspector", "inventory", "playback", "waterfall", "dbchart", "reports", "console", "file", "help"], // Future improvements opens from the Help menu
+    wins: ["view", "space", "layout", "mics", "cables", "sound", "inspector", "inventory", "playback", "waterfall", "dbchart", "reports", "console", "file", "help"], // Future improvements opens from the Help menu
   },
   guide: {
     name: "Mic techniques",
@@ -34,6 +35,7 @@ const TOOLS = {
     left: ["guideView"],
     wins: ["guide", "guideView", "help"],
   },
+  processing: { name: 'Processing techniques', tip: 'Understand compressors and their controls', center: ['processing'], wins: ['processing', 'help'] },
   inventory: {
     name: "Inventory",
     tip: "The gear you own",

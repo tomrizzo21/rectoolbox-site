@@ -1777,6 +1777,7 @@
   }
   /* The guide is a planning sandbox. Its locker is deliberately independent from mics currently assigned on the main field canvas. */
   function guideStock(k) {
+    if ($("mgOwnedOnly").checked) return Math.max(0, (MODELS[k] || {}).n || 0);
     if (!micInventoryDefined()) return 99; // no inventory yet: any mic may be picked, nothing is counted
     if (!window.__signedInUser) return 99; // signed out: no counts and no limits (Tom, 2026-11-13)
     return Math.max(0, avail(k));
@@ -1791,76 +1792,43 @@
     if (/vocal/.test(n)) return "vocal";
     return "general";
   }
-  const SCORE = {
-    "Rode NT5": 100,
-    "Sennheiser e614": 92,
-    "AKG C414 XLII": 91,
-    "Samson CO2": 72,
-    "Behringer C2": 52,
-    "Behringer CM1200": 48,
-    "Shure Beta 52A": 100,
-    "Behringer KM1200": 55,
-    "Shure SM57": 96,
-    "Audix i5": 88,
-    "Sennheiser e609": 100,
-    "Sennheiser e906": 96,
-    "Shure Beta 58A": 100,
-    "Rode NT4 (XY stereo)": 100,
-  };
   function paired(t, s) {
     const r = role(s);
     return r === "xy" || t[2].filter((x) => role(x) === r).length > 1;
   }
+  // A fit describes the technique's stated needs, not an overall quality ranking.
+  function guideFit(k, s, t) {
+    const m=MODELS[k]; if (!m) return {ok:false, why:'specs unavailable'};
+    const r=role(s), need=paired(t,s) ? t[2].filter(x=>role(x)===r).length : 1;
+    const s0=need>1 ? t[2].find(x=>role(x)===r)||s : s;
+    const want=((s0[4]||'')+' '+(s0[5]||'')).toLowerCase();
+    const type=m.type||'', db=typeof dbFor==='function' ? dbFor(k)||{} : {};
+    const stereo=m.pat==='xy'||m.ch===2||/stereo|XY/i.test(k);
+    if(r==='xy') return stereo ? {ok:true,why:'stereo pair'} : {ok:false,why:'needs stereo'};
+    if(stereo) return {ok:false,why:'requires a single mic'};
+    if((r==='pencil'||/\b(sdc|pencil)\b/.test(want))&&!/SDC/i.test(type)) return {ok:false,why:'needs an SDC'};
+    if(/\bldc\b/.test(want)&&!/LDC/i.test(type)) return {ok:false,why:'needs an LDC'};
+    if(/\bdynamic\b/.test(want)&&!/Dynamic/i.test(type)) return {ok:false,why:'needs a dynamic mic'};
+    if(/\bribbon\b/.test(want)&&!/Ribbon/i.test(type)) return {ok:false,why:'needs a ribbon mic'};
+    if(/\btube\b/.test(want)&&!/Tube/i.test(type)) return {ok:false,why:'needs a tube mic'};
+    const pattern=want.match(/\b(supercardioid|hypercardioid|figure-8|omni|cardioid)\b/);
+    const patterns=((db.p||'')+' '+(m.pat||'')).toLowerCase();
+    if(pattern && !new RegExp('\\b'+pattern[1]+'\\b').test(patterns)) return {ok:false,why:'check '+pattern[1]+' pattern'};
+    if(/\b(?:requires?|must have) (?:a )?pad\b/.test(want) && !db.pad) return {ok:false,why:'check pad'};
+    if(/\b(?:requires?|must have) (?:an? )?(?:high.pass|roll.off|hpf)\b/.test(want) && !db.hpf) return {ok:false,why:'check high-pass filter'};
+    return {ok:true,why:'matches stated type and pattern'};
+  }
   function choose(s, i, t) {
     if (pick[i]) return pick[i];
-    if (source().fixed) return s[1]; // a source with a set list keeps its listed mics
-    const r = role(s),
-      need = paired(t, s) ? t[2].filter((x) => role(x) === r).length : 1;
-    /* Rank every mic in the locker for this position instead of accepting only a few named models: a hard rule
-       for the mics that must be a kind (pencil = small diaphragm, XY = stereo), then how well its type and its
-       "good for" text fit the job, then the hand-tuned SCORE. The setup's own suggestion (s[1]) is used only when
-       the locker has nothing that fits. */
-    const fit = (k) => {
-      const m = MODELS[k] || {},
-        type = m.type || "",
-        db = (typeof dbFor === "function" && dbFor(k)) || {},
-        uses = ((db.u || "") + " " + (m.u || "")).toLowerCase(),
-        pat = ((db.p || "") + " " + (m.pat || "")).toLowerCase();
-      if (guideStock(k) < need) return -1;
-      const stereo = m.pat === "xy" || m.ch === 2 || /stereo|XY/i.test(k);
-      if (r === "xy") return stereo ? 100 : -1;
-      if (stereo) return -1; // a stereo mic only fills a stereo position
-      // the position's own note says what kind of mic it wants ("Cardioid dynamic; out of the blade line")
-      // a matched pair is chosen by the pair's first position, so both get the same model
-      const s0 = need > 1 ? t[2].find((x) => role(x) === r) || s : s,
-        want = ((s0[4] || "") + " " + (s0[5] || "")).toLowerCase();
-      if (r === "pencil" && !/SDC/.test(type)) return -1;
-      if (/Boundary|Shotgun/.test(type) && r !== "general") return -1;
-      let f = 0;
-      const like = { vocal: /vocal|voice|speech|podcast/, drum: /snare|tom|drum|percussion/, kick: /kick|bass drum/,
-        cab: /guitar|amp|cab/, pencil: /overhead|acoustic|string|brass|wood|wind|piano|choir|ensemble/ }[r];
-      if (like && like.test(uses)) f += 40;
-      if (/dynamic/.test(want)) f += /Dynamic/.test(type) ? 35 : -25;
-      if (/condenser|ldc|sdc|pencil/.test(want)) f += /Dynamic|Ribbon/.test(type) ? -25 : 25;
-      if (/ribbon/.test(want)) f += /Ribbon/.test(type) ? 35 : -10;
-      for (const pt of ["supercardioid", "hypercardioid", "omni", "figure-8", "cardioid"])
-        if (new RegExp("\\b" + pt).test(want)) {
-          if (pat.includes(pt)) f += 10;
-          break;
-        }
-      if (r === "vocal") f += /Dynamic/.test(type) && /cardioid/.test(pat) ? 20 : /LDC/.test(type) ? 15 : 0;
-      if (r === "drum" || r === "cab") f += /Dynamic/.test(type) ? 20 : 0;
-      if (r === "kick") f += /Beta 52|KM1200|D112|D6|PGA52|e602|e902/.test(k) ? 40 : 0;
-      if (r === "drum") f += /SM57|Audix i5|TM1200|e604|e904|MD 421|Beta 57/.test(k) ? 20 : 0;
-      if (r === "cab") f += /e609|e906|SM57|MD 421|R-121/.test(k) ? 20 : 0;
-      if (r === "vocal") f += /Beta 58|SM58|NT1|U87|KSM9|KMS 105|e935|e945/.test(k) ? 20 : 0;
-      return f + (SCORE[k] || 50) / 10;
-    };
-    const ranked = Object.keys(MODELS)
-      .map((k) => [k, fit(k)])
-      .filter((x) => x[1] >= 0)
-      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-    return (ranked[0] && ranked[0][0]) || s[1];
+    if (source().fixed) return s[1];
+    const r=role(s), need=paired(t,s) ? t[2].filter(x=>role(x)===r).length : 1;
+    let available=Object.keys(MODELS).filter(k=>guideStock(k)>=need && guideFit(k,s,t).ok);
+    if (available.includes(s[1])) return s[1];
+    if (r==='vocal') {
+      const vocal=available.filter(k=>/vocal|voice|speech/i.test((dbFor(k)||{}).u||'') || /LDC/i.test(MODELS[k].type||''));
+      if(vocal.length) available=vocal;
+    }
+    return available.sort((a,b)=>a.localeCompare(b))[0] || s[1];
   }
   function guideChoices(t) {
     return t[2].map((s, i) => choose(s, i, t));
@@ -1869,6 +1837,7 @@
     const out = [],
       chosen = guideChoices(t),
       pairs = {};
+    if ($('mgOwnedOnly').checked && chosen.some(k => !(MODELS[k] && MODELS[k].n > 0))) out.push('A suggested mic is not owned. Choose an owned mic for that position; the illustration still shows the suggestion until you do.');
     t[2].forEach((s, i) => {
       const r = role(s);
       if (paired(t, s) && !source().fixed) {
@@ -2301,7 +2270,7 @@
       box.innerHTML = "";
       return;
     }
-    const list = G.filter((x) => (f === "all" || x.tags.includes(f)) && (x.n + " " + x.tags).toLowerCase().includes(q));
+    const list = visibleSources().filter((x) => (f === "all" || x.tags.includes(f)) && (x.n + " " + x.tags).toLowerCase().includes(q));
     box.innerHTML = list.length
       ? list
           .map(
@@ -2547,10 +2516,20 @@ ${acc ? `<h2>Accessories</h2><ul>${acc}</ul>` : ""}${(() => {
     w.focus();
     setTimeout(() => w.print(), 300);
   }
+  function visibleSources() {
+    if (!$('mgLayoutOnly').checked) return G;
+    const names = new Set((st.groups || []).map(g => KIND_GUIDE[g.kind]).filter(Boolean));
+    return G.filter(x => names.has(x.n));
+  }
   function options() {
     const old = wantedGuideInstrument || $("mgInstrument").value;
-    $("mgInstrument").innerHTML = G.map((x) => "<option>" + x.n + "</option>").join("");
-    $("mgInstrument").value = G.some((x) => x.n === old) ? old : G[0].n;
+    const list = visibleSources();
+    $('mgFilterNotice').hidden = list.length > 0;
+    $('mgFilterNotice').textContent = list.length ? '' : 'No supported instruments in this layout. Turn off the layout filter to see all sources.';
+    $('mgInstrument').disabled = !list.length;
+    if (!list.length) { $('mgInstrument').innerHTML = '<option value="">No matching instruments</option>'; return; }
+    $("mgInstrument").innerHTML = list.map((x) => "<option>" + x.n + "</option>").join("");
+    $("mgInstrument").value = list.some((x) => x.n === old) ? old : list[0].n;
     wantedGuideInstrument = "";
     tech();
   }
@@ -2607,8 +2586,9 @@ ${acc ? `<h2>Accessories</h2><ul>${acc}</ul>` : ""}${(() => {
             '</div><select data-mg="' +
             i +
             '">' +
-            (fixed && !MODELS[s[1]] ? [s[1]] : []).concat(Object.keys(MODELS))
+            ($('mgOwnedOnly').checked && !(MODELS[selected] && MODELS[selected].n > 0) ? [''] : []).concat(fixed && !MODELS[s[1]] && !$('mgOwnedOnly').checked ? [s[1]] : [], Object.keys(MODELS).filter(k => !$('mgOwnedOnly').checked || (MODELS[k].n || 0) > 0))
               .map((k) => {
+                if (!k) return '<option selected disabled value="">No suitable owned mic — choose one</option>';
                 const available = fixed ? 99 : guideStock(k) - chosen.filter((x, j) => x === k && j !== i).length;
                 return (
                   '<option value="' +
@@ -2619,6 +2599,7 @@ ${acc ? `<h2>Accessories</h2><ul>${acc}</ul>` : ""}${(() => {
                   (available <= 0 && k !== selected ? "disabled" : "") +
                   ">" +
                   k +
+                  (fixed ? "" : (guideFit(k,s,t).ok ? " · matches" : " · " + guideFit(k,s,t).why)) +
                   (micInventoryDefined() && !fixed && window.__signedInUser ? " · free " + guideStock(k) : "") +
                   "</option>"
                 );
@@ -2793,6 +2774,8 @@ ${acc ? `<h2>Accessories</h2><ul>${acc}</ul>` : ""}${(() => {
     "mgAim",
     "mgStand",
     "mgGrid",
+    "mgOwnedOnly",
+    "mgLayoutOnly",
   ];
   function saveGuide() {
     try {
@@ -2830,6 +2813,8 @@ ${acc ? `<h2>Accessories</h2><ul>${acc}</ul>` : ""}${(() => {
   }
   loadGuide();
   $("mgFamily").onchange = searchResults;
+  $('mgOwnedOnly').onchange = () => { pick = {}; slots(); build(); saveGuideSoon(); };
+  $('mgLayoutOnly').onchange = () => { options(); searchResults(); saveGuideSoon(); };
   $("mgSearch").oninput = searchResults;
   $("mgSearch").onblur = () =>
     setTimeout(() => {

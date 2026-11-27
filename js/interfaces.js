@@ -9,6 +9,7 @@ const IFACE_KINDS = ["mic", "line", "instrument", "adat", "spdif", "aes", "madi"
 const BUILTIN_IFACES = {
   d8: { name: "Behringer DigiMax D8", label: "DigiMax D8", short: "D8", preamps: 8, dead: [8], builtin: 1 },
   ada: { name: "Behringer ADA8000", label: "ADA8000", short: "ADA", preamps: 8, builtin: 1 },
+  basic2: { name: "2-channel USB interface", label: "USB interface", short: "USB", preamps: 2, builtin: 1 },
 };
 const DEFAULT_RIG = ["d8", "ada", "ada", "ada"];
 
@@ -142,15 +143,16 @@ function ifaceSection(I, used) {
     h += `<tr><td>${i + 1}</td><td>${esc(r[0] ? r[0].label : ifaceDef(id).name)}${dead.length ? ` <span class="m">(ch ${dead.join(", ")} dead)</span>` : ""}</td><td>${r.length ? `${r[0].t}–${r[r.length - 1].t}` : "none"}</td><td>${usedBy(i + 1)}/${live(i + 1)}</td><td><button class="hb" data-rig="up|${i}" aria-label="Move up"${i ? "" : " disabled"}>↑</button><button class="hb" data-rig="down|${i}" aria-label="Move down"${i < rig.length - 1 ? "" : " disabled"}>↓</button><button class="hb" data-rig="del|${i}" aria-label="Remove from the patch order">✕</button></td></tr>`;
   });
   const opts = [...Object.entries(BUILTIN_IFACES).map(([id, d]) => [id, d.name]), ...(I.ifaces || []).map((u) => [u.id, u.name])];
-  h += `</table><div class="row"><select id="rigPick" aria-label="Unit to add">${opts.map(([id, n]) => `<option value="${esc(id)}">${esc(n)}</option>`).join("")}</select><button id="rigAdd">Add to patch order</button><button id="rigReset" title="D8 (ch 8 dead) + 3 × ADA8000">Reset to default</button></div>`;
+  h += `</table><div class="row"><select id="rigPick" aria-label="Unit to add">${opts.map(([id, n]) => `<option value="${esc(id)}">${esc(n)}</option>`).join("")}</select><button id="rigAdd">Add to patch order</button><button id="rigReset" title="Restore the starting patch order">Reset to default</button></div>`;
   // owned / added
   const tot = (id) => rig.filter((x) => x === id).length;
-  const IF = [
+  const IF = I.starterPackage ? [["basic2", "2-channel USB interface", 1]] : [
     ["d8", "Behringer DigiMax D8 (ch 8 dead)", 1],
     ["ada", "Behringer ADA8000", 3],
     ["dig", "RME Digiface USB", 1, "4 optical ins"],
     ...(I.ifaces || []).map((u) => [u.id, u.name, 1]),
   ];
+  if (I.starterPackage) IF.push(...(I.ifaces || []).map((u) => [u.id, u.name, 1]));
   h += invHead("Interfaces and preamps", "");
   h += `<table><tr><th>Unit</th><th>Owned</th><th>Added</th><th>In patch order</th></tr>${IF.map(
     ([id, n, o, u]) => `<tr><td>${esc(n)}</td><td>${o}</td><td>${qtyCtl("ifaceAdd|" + id, I.ifaceAdd[id])}</td><td>${u || tot(id) + " ×"}</td></tr>`,
@@ -196,7 +198,7 @@ function bindIfaceSection() {
   const add = $("rigAdd");
   if (add) add.onclick = () => setRig([...rigList(), $("rigPick").value]);
   const reset = $("rigReset");
-  if (reset) reset.onclick = () => setRig(DEFAULT_RIG.slice());
+  if (reset) reset.onclick = () => setRig(I.starterPackage ? ["basic2"] : DEFAULT_RIG.slice());
   document.querySelectorAll("[data-ifdel]").forEach(
     (b) =>
       (b.onclick = () => {

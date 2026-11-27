@@ -35,7 +35,11 @@ JSON object in this format, then a short check list. Nothing else.
   "power": "None",
   "inProduction": true,
   "goodFor": "Snare, guitar amps, brass, almost anything close",
-  "source": "https://www.shure.com/..."
+  "source": "https://www.shure.com/...",
+  "retailPriceUsd": null,
+  "retailPackageQuantity": null,
+  "retailPriceSource": null,
+  "retailPriceDate": null
 }
 
 Fields:
@@ -49,6 +53,9 @@ Fields:
 - inProduction: true if the maker still sells it.
 - goodFor: a short phrase from the maker's applications list.
 - source: the page you used.
+- retailPriceUsd: current US new retail price per individual microphone in USD, preferably from Sweetwater; divide the price of a matched pair by two. Use null if unavailable; exclude tax, shipping, used listings and accessory bundles.
+- retailPackageQuantity: number of microphones included at that price, for example 2 for a matched pair; 1 for a single microphone, or null if unknown.
+- retailPriceSource: the direct retailer product page URL for that price, or null; retailPriceDate: the date checked in YYYY-MM-DD format, or null.
 
 Rules: use only the manufacturer's numbers; if something isn't published, use null and say so in the check list.
 Plain JSON (no comments, no trailing commas). After the JSON, write "Please check:" and up to five things the owner
@@ -83,6 +90,9 @@ function parseMic(text) {
   if (!MIC_POWER.includes(o.power)) errors.push(`"power" must be one of ${MIC_POWER.join(", ")}.`);
   if (typeof o.inProduction !== "boolean") errors.push('"inProduction" must be true or false.');
   if (o.goodFor != null && !str(o.goodFor, 160)) errors.push('"goodFor" must be a short phrase.');
+  if (!num(o.retailPriceUsd, 0, 100000)) errors.push('"retailPriceUsd" must be a non-negative number or null.');
+  if (o.retailPackageQuantity != null && (!Number.isInteger(o.retailPackageQuantity) || o.retailPackageQuantity < 1 || o.retailPackageQuantity > 100)) errors.push('"retailPackageQuantity" must be a positive whole number or null.');
+  if (o.retailPriceUsd != null && !(typeof o.retailPriceSource === 'string' && /^https?:\/\//i.test(o.retailPriceSource) && /^\d{4}-\d{2}-\d{2}$/.test(o.retailPriceDate || ''))) errors.push('A retail price needs a retailer URL and date (YYYY-MM-DD).');
   if (errors.length) return { errors };
   const src = typeof o.source === "string" && /^https?:\/\//.test(o.source) ? o.source.slice(0, 300) : null;
   return {
@@ -100,6 +110,7 @@ function parseMic(text) {
       pw: o.power,
       prod: o.inProduction ? "Yes" : "No",
       u: (o.goodFor || "").trim() || "Not stated",
+      retailPrice: o.retailPriceUsd == null ? undefined : { usd: o.retailPriceUsd, packSize: o.retailPackageQuantity || 1, url: o.retailPriceSource, date: o.retailPriceDate },
       src: src ? [src] : undefined,
       checks: (String(text).split(/please check:?/i)[1] || "").trim().slice(0, 600) || undefined,
     },
@@ -123,6 +134,10 @@ function micToData(r) {
     inProduction: r.prod === "Yes",
     goodFor: r.u,
     source: (r.src && r.src[0]) || null,
+    retailPriceUsd: r.retailPrice?.usd ?? null,
+    retailPackageQuantity: r.retailPrice?.packSize ?? null,
+    retailPriceSource: r.retailPrice?.url ?? null,
+    retailPriceDate: r.retailPrice?.date ?? null,
   };
 }
 function addUserMic(row) {
@@ -142,7 +157,8 @@ const userMicsUI = (() => {
     if (!box) return;
     const mine = (inv().userMics || []).slice();
     box.innerHTML = `<p class="m">No code changes needed: ask any AI assistant for the mic's published specs in Rec Toolbox's format, then add the reply here. Your mic joins the database above and can be added to the plan like any other.</p>
-<div class="row"><button id="umPromptCopy">Copy the AI prompt</button><span class="m">Paste it into any AI assistant and fill in the brand and model.</span></div>
+<div class="row"><label>Brand and model <input id="umPromptMic" type="text" placeholder="e.g. Shure SM57" maxlength="160" aria-label="Microphone brand and model for AI prompt"></label><button id="umPromptCopy" disabled>Copy the AI prompt</button></div>
+<p class="m">Enter the microphone's brand and model, then copy the prompt into any AI assistant.</p>
 <textarea id="umPaste" rows="4" placeholder="Paste the AI's reply here…" aria-label="AI reply with the mic JSON" style="width:100%"></textarea>
 <div class="row"><button id="umPasteAdd">Add from pasted reply</button><label class="m">or <input type="file" id="umFile" accept=".json,application/json,text/plain" aria-label="Mic file"></label></div><div id="umErr" class="err" aria-live="polite"></div>
 ${
@@ -170,12 +186,17 @@ ${
       status(`${r.row.b} ${r.row.m} added to the Mic database. Check the specs against the mic.`);
       render();
     };
+    $("umPromptMic").oninput = () => { $("umPromptCopy").disabled = !$('umPromptMic').value.trim(); };
     $("umPromptCopy").onclick = async () => {
+      const name = $('umPromptMic').value.trim();
+      if (!name) { $('umPromptMic').focus(); return; }
+      const prompt = MIC_PROMPT.replace('[TYPE THE BRAND AND MODEL NUMBER HERE]', name)
+        .replace('JSON object in this format', 'JSON object using this example format (the example values are placeholders; use the requested microphone’s values)');
       try {
-        await navigator.clipboard.writeText(MIC_PROMPT);
-        status("Prompt copied. Paste it into an AI assistant and fill in the brand and model.");
+        await navigator.clipboard.writeText(prompt);
+        status("Prompt copied. Paste it into an AI assistant.");
       } catch (err) {
-        $("umPaste").value = MIC_PROMPT;
+        $("umPaste").value = prompt;
         $("umPaste").select();
         status("Copy blocked here: the prompt is in the box, select it and copy.");
       }

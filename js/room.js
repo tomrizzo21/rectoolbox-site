@@ -136,6 +136,7 @@ function roomMicChecks(L, W, n, surf) {
 }
 
 const roomSurf = () => Object.fromEntries(ROOM_SIDES.map(([k]) => [k, $("rm_" + k).value]));
+let roomSpaceType = null;
 function renderRoom() {
   const L = +$("rmL").value,
     W = +$("rmW").value,
@@ -150,6 +151,10 @@ function renderRoom() {
   settings.set("room.size", [L, W, H]);
   settings.set("room.surfaces", surf);
   settings.set("room.people", people);
+  if (roomSpaceType && st?.bgs?.[roomSpaceType]) {
+    st.bgs[roomSpaceType].roomAcoustics = { height: H, surfaces: { ...surf } };
+    save();
+  }
   const n = roomNumbers(L, W, H, surf, people),
     mostlyOpen = n.openArea > n.S / 2,
     ring = n.rt < 0.6 ? "dry" : n.rt < 1.2 ? "lively" : n.rt < 2 ? "reverberant" : "very reverberant",
@@ -191,12 +196,19 @@ function openRoom() {
   const [L, W, H] = setting("room.size") || [40, 30, 16],
     saved = setting("room.surfaces"),
     old = setting("room.surface"); // before per-surface materials: one preset for the room
-  $("rmL").value = L;
-  $("rmW").value = W;
-  $("rmH").value = H;
-  $("rmPeople").value = setting("room.people") || 0;
-  if (saved) for (const [k] of ROOM_SIDES) $("rm_" + k).value = ROOM_MATERIALS[saved[k]] ? saved[k] : "drywall";
+  const useSpace = !!window.roomUseCurrentSpace, B = bgDims();
+  window.roomUseCurrentSpace = false;
+  roomSpaceType = useSpace && (B.type === 'stage' || B.type === 'grid') ? B.type : null;
+  if (roomSpaceType) { st.bgs ||= {}; st.bgs[roomSpaceType] ||= {}; }
+  const spaceRoom = roomSpaceType && st.bgs?.[roomSpaceType]?.roomAcoustics;
+  $("rmL").value = roomSpaceType ? B.d : L;
+  $("rmW").value = roomSpaceType ? B.w : W;
+  $("rmH").value = spaceRoom?.height || H;
+  $("rmPeople").value = useSpace ? st.groups.reduce((sum, g) => sum + (Number(g.n) || 0), 0) : (setting("room.people") || 0);
+  const surfaces = spaceRoom?.surfaces || saved;
+  if (surfaces) for (const [k] of ROOM_SIDES) $("rm_" + k).value = ROOM_MATERIALS[surfaces[k]] ? surfaces[k] : "drywall";
   else applyRoomPreset(ROOM_PRESETS[old] ? old : "band");
+  $("rmSpaceNote").textContent = roomSpaceType ? `Using the current ${B.type === 'stage' ? 'stage' : 'floor grid'} dimensions, musicians and mic positions. Check whether those dimensions describe the whole room; verify ceiling height and surface materials.` : useSpace ? 'The current field has no enclosed room dimensions or surface materials. Enter them below if needed.' : '';
   renderRoom();
 }
 /* Build the six material pickers and the preset picker. */

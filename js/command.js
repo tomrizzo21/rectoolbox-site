@@ -47,10 +47,11 @@ function buildCommands() {
     const key = where + "|" + label;
     if (!label || seen.has(key)) return;
     seen.add(key);
-    items.push({ label, where, run, keys: extra.keys || "", state: extra.state });
+    items.push({ label, where, run, keys: extra.keys || "", state: extra.state, reveal: extra.reveal, set: extra.set, tool: extra.tool });
   };
   // Tools on the rail
-  for (const [k, x] of Object.entries(TOOLS)) add(x.name, "Tool", () => switchTool(k), { keys: "go to switch " + x.tip });
+  for (const [k, x] of Object.entries(TOOLS)) add(x.name, "Tool", () => switchTool(k), { keys: "go to switch " + x.tip, tool: k, reveal: () => switchTool(k) });
+  document.querySelectorAll("[data-workflow]").forEach(b => add(b.textContent.trim(), "Planner workflow", inPlanner(() => b.click()), { keys: b.title, tool: "planner", reveal: inPlanner(() => { if (document.getElementById("workflowSteps").hidden) document.getElementById("workflowToggle").click(); b.focus(); b.classList.add("flash"); setTimeout(() => b.classList.remove("flash"), 1500); }) }));
   // Menu commands (window items are listed as windows below)
   document.querySelectorAll("#menubar .menu").forEach((m) => {
     const menu = m.querySelector(".mt").textContent.trim(),
@@ -59,25 +60,28 @@ function buildCommands() {
       if (b.dataset.act && b.dataset.act.startsWith("toggle:")) return;
       const run = () => b.click(),
         state = b.dataset.check ? () => $(b.dataset.check).checked : null;
-      add(cleanText(b), menu, planner ? inPlanner(run) : run, { state, keys: b.title });
+      const target = b.dataset.check && $(b.dataset.check);
+      add(cleanText(b), menu, planner ? inPlanner(run) : run, { state, keys: b.title, tool: planner ? "planner" : null,
+        reveal: target ? () => revealControl(target.closest('.wc[data-win]')?.dataset.win, target) : undefined,
+        set: target ? value => { if (target.checked !== value) target.click(); } : undefined });
     });
   });
   // Toolbar drop-downs (heatmap, background): one entry per choice, e.g. "Background: Stage"
-  document.querySelectorAll("#toolbar select").forEach((sel) =>
+  document.querySelectorAll("#toolbar select, #bgType").forEach((sel) =>
     [...sel.options].forEach((o) =>
       add(
         controlLabel(sel) + ": " + o.text,
-        "Toolbar",
+        sel.id === "bgType" ? "Space" : "Canvas › Heatmap",
         inPlanner(() => {
           sel.value = o.value;
           sel.dispatchEvent(new Event("change"));
         }),
-        { keys: sel.id === "heatQ" ? "sound map" : "" },
+        { keys: sel.id === "heatQ" ? "sound map" : "room space field stage floor background", tool: "planner", reveal: sel.id === "bgType" ? () => revealControl("space", sel) : () => window.openPlannerSubmenu('Heatmap') },
       ),
     ),
   );
   document.querySelectorAll("#toolbar button").forEach((b) => {
-    if (b.classList.contains("mt") || b.closest(".dd")) return;
+    if (b.classList.contains("mt") || b.closest(".dd") || b.closest('[hidden]')) return;
     if (b.dataset.check && document.querySelector(`#menubar [data-check="${b.dataset.check}"]`)) return; // listed under its menu
     const label = b.id === "smartRun" ? "Run smart route (" + SMART_NAMES[setting("smartRoute.mode")] + ")" : cleanText(b);
     add(label, "Toolbar", inPlanner(() => b.click()), {
@@ -87,6 +91,33 @@ function buildCommands() {
   });
   // Windows
   for (const [k, name] of Object.entries(WINS)) add(name, "Window", () => showWin(k), { keys: "open show window panel" });
+  add('Create custom instrument', 'Instrumentation', () => { showWin('layout'); $('nsKind').value='__new_custom'; $('nsKind').dispatchEvent(new Event('change', {bubbles:true})); }, { keys:'add create custom instrument source density footprint', tool:'planner', reveal:()=>revealControl('layout',$('nsKind')) });
+  add('Planner context menu', 'Canvas', inPlanner(() => window.openPlannerContext()), {keys:'right click context menu canvas', tool:'planner', reveal:inPlanner(() => window.openPlannerContext())});
+  for (const [label, mode] of [['Cursor mode','cursor'],['Hand pan mode','hand'],['Box selection','box'],['Freehand selection','lasso']]) add(label, 'Canvas tool', inPlanner(() => { $('selectionModeMenu').querySelector(`[data-selection-mode="${mode}"]`).click(); }), {keys:'select lasso drag rectangle multiple sections cursor hand', tool:'planner', reveal:inPlanner(()=>{ $('selectionModeButton').focus(); $('selectionModeButton').classList.add('flash'); setTimeout(()=>$('selectionModeButton').classList.remove('flash'),1500); })});
+  add('Run smart route', 'Canvas › Smart route', inPlanner(() => runSmart(setting('smartRoute.mode'))), {keys:'optimize reroute cable clean shortest', tool:'planner', reveal:inPlanner(() => window.openPlannerSubmenu('Smart route'))});
+  add('Measure distance on canvas', 'Canvas', inPlanner(() => window.startPlannerMeasure()), {keys:'measuring tape ruler distance', tool:'planner', reveal:inPlanner(() => window.openPlannerContext())});
+  add('Heatmap explanations', 'Canvas › Heatmap', inPlanner(() => openHeatInfo()), {keys:'heat map meaning types explain coverage tone timing direct sound', tool:'planner', reveal:inPlanner(() => window.openPlannerSubmenu('Heatmap'))});
+  add('Heatmap in View pane', 'View', inPlanner(() => { showWin('view'); $('heatView').focus(); }), {keys:'heat map type show hide direct tone coverage', tool:'planner', reveal:inPlanner(() => revealControl('view',$('heatView')))});
+  add('Limit mic database to my inventory', 'Mic database', () => { showWin('micdb'); $('dbOwnedOnly').click(); }, {keys:'owned microphones filter my gear locker stock', tool:'micdb', state:()=>$('dbOwnedOnly').checked, set:value=>{ showWin('micdb'); if($('dbOwnedOnly').checked!==value) $('dbOwnedOnly').click(); }, reveal:()=>revealControl('micdb',$('dbOwnedOnly'))});
+  add('Add a microphone', 'Mic database', () => { showWin('micdb'); openAddMic(); }, {keys:'add microphone custom quick entry ai prompt published specs', tool:'micdb', reveal:()=>revealControl('micdb',$('addMicOpen'))});
+  add('Microphone retail price', 'Mic database', () => { showWin('micdb'); $('dbQ').focus(); }, {keys:'mic cost price sweetwater retail per microphone', tool:'micdb', reveal:()=>revealControl('micdb',$('dbQ'))});
+  for (const [id,label,keys] of [['compressor','Compressor guide','compression dynamics threshold ratio attack release knee vocal drums mix bus'],['eq','Equalizer guide','eq frequency gain bandwidth q filters'],['gate','Gate guide','noise gate threshold range hold release'],['limiter','Limiter guide','limiting peak ceiling true peak'],['saturation','Saturation guide','exciter harmonic distortion drive parallel'],['transient','Transient shaper guide','attack sustain drum punch']]) {
+    const show=()=>{ switchTool('processing'); const picker=$('procType'); if(picker.value!==id) { picker.value=id; picker.dispatchEvent(new Event('change')); } };
+    add(label, 'Processing techniques', ()=>{ show(); $('procPreset').focus(); }, {keys, tool:'processing', reveal:()=>{ show(); revealControl('processing',$('procType')); }});
+  }
+  for (const [label, id, keys] of [['Section rotation','eR','rotate section angle orientation'],['Independent section rotation','eFreeRotation','lock unlock face director fixed orientation']]) {
+    const reveal = inPlanner(() => { if (!sel || sel.t !== 'g') { status('Select a section first.'); return; } showWin('inspector'); draw(true); const el=$(id); if(el) { el.focus(); el.scrollIntoView({block:'nearest'}); el.classList.add('flash'); setTimeout(()=>el.classList.remove('flash'),1500); } });
+    add(label, 'Selected section', reveal, {keys, tool:'planner', reveal});
+  }
+  for (const [label, keys, selector] of [
+    ['Section players', 'instrumentation musicians count number players', '[data-section-count]'],
+    ['Section density', 'instrumentation square feet per player area spacing', '[data-section-area]'],
+    ['Section shape', 'instrumentation arc block formation', '[data-section-shape]'],
+    ['Player footprint', 'instrumentation instrument player width depth people size', '[data-foot-edit]'],
+  ]) {
+    const reveal = () => { showWin('layout'); $('instrumentOpen').click(); requestAnimationFrame(() => { const el = document.querySelector(selector); if (el) { el.scrollIntoView({block:'center'}); el.focus(); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'),1500); } else status('Add a section first.'); }); };
+    add(label, 'Instrumentation', reveal, {keys, tool:'planner', reveal});
+  }
   // Every labelled control inside a window
   document.querySelectorAll(".wc[data-win]").forEach((w) => {
     const win = w.dataset.win,
@@ -108,6 +139,9 @@ function buildCommands() {
           : () => revealControl(win, el);
       add(label, wname, run, {
         state: toggle ? () => el.checked : null,
+        reveal: () => revealControl(win, el),
+        set: toggle ? value => { if (el.checked !== value) el.click(); } : undefined,
+        tool: Object.keys(TOOLS).find(t => TOOLS[t].wins.includes(win)),
         keys: win === "view" ? "show hide view" : "",
       });
     });
@@ -144,21 +178,31 @@ function buildCommands() {
     );
   return items;
 }
+function commandIntent(q) {
+  const guide = /\b(where|how|find|locate)\b|\bshow me\b/i.test(q);
+  const action = !guide && /^\s*(hide|show|enable|disable|turn on|turn off)\b/i.exec(q);
+  const desired = action ? !/^(hide|disable|turn off)$/i.test(action[1]) : null;
+  const terms = q.toLowerCase().replace(/\b(where|how|do|i|is|the|a|an|to|on|in|my|me|please|can|you|show|hide|enable|disable|turn|off|find|locate|canvas)\b/g, ' ').replace(/\bmicrophones?\b/g, 'mic').replace(/[^a-z0-9]+/g, ' ').trim();
+  return { guide, desired, terms, words: terms.split(/\s+/).filter(Boolean).map(w => w === 'microphone' || w === 'microphones' || w === 'mics' ? 'mic' : w) };
+}
 function scoreCommand(it, words, q) {
   const label = it.label.toLowerCase(),
     all = (label + " " + it.where + " " + it.keys).toLowerCase();
   if (!words.every((w) => all.includes(w))) return -1;
+  if (label === q) return 5;
   if (label.startsWith(q)) return 3;
   if (words.every((w) => label.includes(w))) return 2;
   return 1;
 }
 function renderCommands() {
   const q = cmdInput.value.trim().toLowerCase(),
-    words = q.split(/\s+/).filter(Boolean);
+    intent = commandIntent(q), words = intent.words;
   cmdShown = cmdItems
-    .map((it, i) => ({ it, i, s: words.length ? scoreCommand(it, words, q) : 0 }))
+    .filter(it => !intent.guide || it.reveal)
+    .filter(it => intent.desired === null || it.set)
+    .map((it, i) => ({ it, i, s: words.length ? scoreCommand(it, words, intent.terms) : 0 }))
     .filter((x) => x.s >= 0)
-    .sort((a, b) => b.s - a.s || a.i - b.i)
+    .sort((a, b) => b.s - a.s || Number(b.it.tool === TOOL) - Number(a.it.tool === TOOL) || a.i - b.i)
     .slice(0, 14)
     .map((x) => x.it);
   cmdPick = Math.min(cmdPick, Math.max(0, cmdShown.length - 1));
@@ -166,7 +210,8 @@ function renderCommands() {
     ? cmdShown
         .map((it, i) => {
           const st_ = it.state ? (it.state() ? " · on" : " · off") : "";
-          return `<li role="option" id="cmd${i}" data-i="${i}" aria-selected="${i === cmdPick}" class="${i === cmdPick ? "on" : ""}"><span>${esc(it.label)}</span><span class="m">${esc(it.where)}${st_}</span></li>`;
+          const verb = intent.guide ? "Show where: " : intent.desired !== null ? (intent.desired ? "Show: " : "Hide: ") : "";
+          return `<li role="option" id="cmd${i}" data-i="${i}" aria-selected="${i === cmdPick}" class="${i === cmdPick ? "on" : ""}"><span>${verb}${esc(it.label)}</span><span class="m">${esc(it.where)}${st_}</span></li>`;
         })
         .join("")
     : `<li class="m">Nothing matches "${esc(cmdInput.value)}".</li>`;
@@ -176,8 +221,11 @@ function runCommand(i) {
   const it = cmdShown[i];
   if (!it) return;
   closeCommands();
-  it.run();
-  status(it.where + ": " + it.label);
+  const intent = commandIntent(cmdInput.value);
+  if (intent.guide && it.reveal) it.reveal();
+  else if (intent.desired !== null && it.set) it.set(intent.desired);
+  else it.run();
+  status(it.where + ": " + it.label + (intent.desired !== null ? (intent.desired ? " on" : " off") : ""));
 }
 function openCommands() {
   closeMenus();

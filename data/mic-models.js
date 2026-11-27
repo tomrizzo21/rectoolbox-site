@@ -55,6 +55,17 @@ const MIC_MODELS = {
   "Sennheiser e906": { alias: ["Sennheiser e609"], address: "side", capsule: [0.5, 0.82, 0.8], aim: [0, 0, 1], mount: [0.5, 0, 0.5], mountDir: [0, -1, 0], ok: false },
   "Behringer KM1200": { address: "end", capsule: [0.5, 0.8, 0.5], aim: [0, 1, 0], mount: [0.5, 0, 0.5], mountDir: [0, -1, 0], ok: false },
   "Behringer TM1200": { address: "end", capsule: [0.5, 0.85, 0.5], aim: [0, 1, 0], mount: [0.5, 0, 0.5], mountDir: [0, -1, 0], ok: false },
+  // batch 3 (2026-11-16): guesses until Tom checks the markers
+  "Shure SM81": { address: "end", capsule: [0.5, 0.97, 0.5], aim: [0, 1, 0], mount: [0.5, 0.3, 0.5], mountDir: [0, -1, 0], ok: false },
+  "Shure Beta 57A": { address: "end", capsule: [0.5, 0.95, 0.5], aim: [0, 1, 0], mount: [0.5, 0.3, 0.5], mountDir: [0, -1, 0], ok: false },
+  "Shure KSM32": { address: "side", capsule: [0.5, 0.85, 0.8], aim: [0, 0, 1], mount: [0.5, 0, 0.5], mountDir: [0, -1, 0], ok: false },
+  "AKG C451 B": { address: "end", capsule: [0.5, 0.97, 0.5], aim: [0, 1, 0], mount: [0.5, 0.3, 0.5], mountDir: [0, -1, 0], ok: false },
+  "Audix D6": { address: "end", capsule: [0.5, 0.92, 0.5], aim: [0, 1, 0], mount: [0.5, 0.25, 0.5], mountDir: [0, -1, 0], ok: false },
+  "Audix D2": { address: "end", capsule: [0.5, 0.92, 0.5], aim: [0, 1, 0], mount: [0.5, 0.25, 0.5], mountDir: [0, -1, 0], ok: false },
+  "Audix D4": { address: "end", capsule: [0.5, 0.92, 0.5], aim: [0, 1, 0], mount: [0.5, 0.25, 0.5], mountDir: [0, -1, 0], ok: false },
+  "Audio Technica AT4040": { address: "side", capsule: [0.5, 0.82, 0.8], aim: [0, 0, 1], mount: [0.5, 0, 0.5], mountDir: [0, -1, 0], ok: false },
+  "Audio Technica AT4050": { address: "side", capsule: [0.5, 0.82, 0.8], aim: [0, 0, 1], mount: [0.5, 0, 0.5], mountDir: [0, -1, 0], ok: false },
+  "Audio Technica AT2035": { address: "side", capsule: [0.5, 0.82, 0.8], aim: [0, 0, 1], mount: [0.5, 0, 0.5], mountDir: [0, -1, 0], ok: false },
 };
 /* The model entry for a Mic database / locker name, or null. */
 function micModelFor(name) {

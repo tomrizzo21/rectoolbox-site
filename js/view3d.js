@@ -433,8 +433,10 @@
     cv.addEventListener("contextmenu", (e) => e.preventDefault());
     cv.addEventListener("pointerdown", (e) => {
       activePointer = e.pointerId;
+      let emptyClick = false;
       if (e.button === 0 && !e.shiftKey && window.plannerSelection?.mode() !== 'hand') {
         const target = window.planner3dPick(e.clientX, e.clientY);
+        emptyClick = !target && !e.ctrlKey && !e.metaKey && !e.altKey && window.plannerSelection?.mode() === 'cursor' && !(typeof wireDraw === 'object' && wireDraw.mode);
         if (target) {
           if (!(target.t === "g" && window.plannerSelection?.has(target.k))) window.plannerSelection?.clear(false);
           sel = target;
@@ -458,7 +460,7 @@
           }
         }
       }
-      dr = { x: e.clientX, y: e.clientY, pan: e.button === 2 || e.shiftKey || window.plannerSelection?.mode() === 'hand' };
+      dr = { x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY, emptyClick, pan: e.button === 2 || e.shiftKey || window.plannerSelection?.mode() === 'hand' };
       cv.setPointerCapture(e.pointerId);
     });
     cv.addEventListener("pointermove", (e) => {
@@ -498,6 +500,7 @@
     const finishGesture = (e) => {
       if (activePointer !== null && e && e.pointerId !== undefined && e.pointerId !== activePointer) return;
       const moved = groupDrag;
+      const clear = e?.type === 'pointerup' && dr?.emptyClick && Math.hypot(e.clientX - dr.startX, e.clientY - dr.startY) < 5;
       if (moved) {
         clearTimeout(groupBuildTimer);
         groupDrag = null;
@@ -506,6 +509,12 @@
         $("status").textContent = "Section moved. Coverage is recalculating.";
       }
       dr = null;
+      if (clear && (sel || window.plannerSelection?.groups().length)) {
+        sel = null;
+        window.plannerSelection?.clear(false);
+        draw(true);
+        window.refreshPlannerScene3d?.();
+      }
       activePointer = null;
       cv.style.cursor = "grab";
     };

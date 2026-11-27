@@ -3885,7 +3885,7 @@ let panning = null;
 sv.addEventListener("pointerdown", (e) => {
   if (e.target.closest("g[data-t]")) return;
   if (e.button !== 0 && e.button !== 1) return;
-  panning = { x: e.clientX, y: e.clientY, vx: VB.x, vy: VB.y, sc: VB.w / sv.getBoundingClientRect().width };
+  panning = { x: e.clientX, y: e.clientY, vx: VB.x, vy: VB.y, sc: VB.w / sv.getBoundingClientRect().width, clearOnClick: e.button === 0 && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && window.plannerSelection?.mode() === 'cursor' && !(typeof wireDraw === 'object' && wireDraw.mode) };
   sv.setPointerCapture(e.pointerId);
   sv.style.cursor = "grabbing";
 });
@@ -3895,10 +3895,16 @@ sv.addEventListener("pointermove", (e) => {
   VB.y = panning.vy - (e.clientY - panning.y) * panning.sc;
   applyVB();
 });
-function finishPan() {
+function finishPan(e) {
   if (panning) {
+    const clear = e?.type === 'pointerup' && panning.clearOnClick && Math.hypot(e.clientX - panning.x, e.clientY - panning.y) < 5;
     panning = null;
     sv.style.cursor = "";
+    if (clear && (sel || window.plannerSelection?.groups().length)) {
+      sel = null;
+      window.plannerSelection?.clear(false);
+      draw(true);
+    }
   }
 }
 sv.addEventListener("pointerup", finishPan);

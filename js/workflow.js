@@ -42,4 +42,41 @@
       setTimeout(() => control.classList.remove("flash"), 1500);
     }
   });
+  const featureGuide = $('featureGuide'), featureFilter = $('featureGuideFilter'), featureTasks = $('featureGuideTasks');
+  let featureReturn = null;
+  function closeFeatureGuide() { featureGuide.hidden = true; featureReturn?.focus(); }
+  $('featureGuideOpen').addEventListener('click', () => {
+    featureReturn = document.activeElement;
+    featureGuide.hidden = false; featureFilter.value = '';
+    featureTasks.querySelectorAll('[data-feature]').forEach(button => { button.hidden = false; });
+    $('featureGuideEmpty').hidden = true; featureFilter.focus();
+  });
+  $('featureGuideClose').addEventListener('click', closeFeatureGuide);
+  featureGuide.addEventListener('click', e => { if (e.target === featureGuide) closeFeatureGuide(); });
+  featureGuide.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.stopPropagation(); closeFeatureGuide(); return; }
+    if (e.key !== 'Tab') return;
+    const controls = [...featureGuide.querySelectorAll('button, input')].filter(el => !el.hidden && el.getClientRects().length);
+    if (!controls.length) return;
+    if (e.shiftKey && document.activeElement === controls[0]) { e.preventDefault(); controls.at(-1).focus(); }
+    else if (!e.shiftKey && document.activeElement === controls.at(-1)) { e.preventDefault(); controls[0].focus(); }
+  });
+  featureFilter.addEventListener('input', () => {
+    const words = featureFilter.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+    let found = 0;
+    featureTasks.querySelectorAll('[data-feature]').forEach(button => {
+      const text = (button.textContent + ' ' + button.dataset.terms).toLowerCase();
+      button.hidden = !words.every(word => text.includes(word));
+      if (!button.hidden) found++;
+    });
+    $('featureGuideEmpty').hidden = found > 0;
+  });
+  featureTasks.addEventListener('click', e => {
+    const button = e.target.closest('[data-feature]'); if (!button) return;
+    const target = button.dataset.feature; closeFeatureGuide();
+    if (['guide', 'processing', 'inventory'].includes(target)) { switchTool(target); return; }
+    if (TOOL !== 'planner') switchTool('planner');
+    if (target === 'template') { $('templateGallerySpace').click(); return; }
+    steps.querySelector(`[data-workflow="${target}"]`)?.click();
+  });
 })();

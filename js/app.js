@@ -425,6 +425,9 @@ function micPos(m) {
   return { v: G.v + m.dv, u: G.u + m.du };
 }
 const gOf = (k) => st.groups.find((x) => x.k === k);
+// A kit is one musician represented by several independent sound sources.
+const groupPlayerCount = g => g.kitPart ? (st.groups.find(x => x.kitPart) === g ? 1 : 0) : (Number(g.n) || 0);
+const groupSoundHeight = g => g.kitPart && Number.isFinite(g.kitHeight) ? g.kitHeight : KIND[g.kind].h;
 // combined groups: groups sharing a link id share their mic(s); the mics stay attached to the first group
 const members = (k) => {
   const G = gOf(k);
@@ -538,6 +541,7 @@ const micZ = (m) => {
 function people(G) {
   const fr = frame(G),
     R = st && st.risers && st.risers.length;
+  if (G.kitPart) return [{v:G.v,u:G.u,fv:fr.f.v,fu:fr.f.u,e:R?elevAt(G.v,G.u):0}];
   const result = peopleLocal(G).map(([x, y]) => {
     const v = G.v + fr.f.v * x + fr.s.v * y,
       rawU = G.u + fr.f.u * x + fr.s.u * y,
@@ -904,7 +908,7 @@ function soundAt(p, opt) {
     for (const q of people(G)) {
       const dv = p.v - q.v,
         du = p.u - q.u,
-        dz = z - (K.h + (q.e || 0)),
+        dz = z - (groupSoundHeight(G) + (q.e || 0)),
         dh = Math.hypot(dv, du),
         d3 = Math.hypot(dh, dz),
         dm = Math.max(0.6, d3 * 0.3048);
@@ -944,7 +948,7 @@ function spreadAt(p) {
     hi = -1e9;
   for (const G of st.groups) {
     const k = scaleK(G);
-    const d = Math.max(0, Math.hypot(p.v - G.v, p.u - G.u, (p.z ?? 5) - KIND[G.kind].h - elevAt(G.v, G.u)) - 0.5 * k);
+    const d = Math.max(0, Math.hypot(p.v - G.v, p.u - G.u, (p.z ?? 5) - groupSoundHeight(G) - elevAt(G.v, G.u)) - 0.5 * k);
     const t = d / 1.125;
     if (t < lo) lo = t;
     if (t > hi) hi = t;
@@ -1586,6 +1590,7 @@ let smartBusy = false;
 // plus a few random seeds, then simulated annealing. The score depends on the chosen goal.
 function smart(mode) {
   if (smartBusy) return;
+  if (!st.mics.length) { status('Add a microphone before running Smart Route.'); return; }
   smartBusy = true;
   document.querySelectorAll("[data-smart]").forEach((b) => (b.disabled = true));
   if ($("smartPull")) $("smartPull").innerHTML = "";
@@ -1602,7 +1607,9 @@ function smart(mode) {
   const drawn = [...st.mics, ...Object.values(st.boxes)].filter((o) => o.wire),
     rewire = $("oRewire").checked;
   if (rewire) drawn.forEach((o) => delete o.wire);
-  const keys = ["b24", "b20", "eth"],
+  const baseKeys = ["b24", "b20", "eth"],
+    customKeys = Object.keys(st.boxes).filter(k => st.boxes[k].custom && st.boxes[k].on),
+    keys = [...baseKeys, ...customKeys],
     desk0 = { ...st.desk };
   const score = (r) => {
     const bought = LENS.reduce((a, L) => a + r.bought[L], 0),
@@ -1697,7 +1704,7 @@ function smart(mode) {
   ];
   const jobs = [];
   for (const c of configs) {
-    if (!c.some((x) => x) && !moveDesk) {
+    if (!c.some((x) => x) && !moveDesk && !customKeys.length) {
       jobs.push({ c, seed: "none" });
       continue;
     }
@@ -1713,7 +1720,7 @@ function smart(mode) {
     cand = null;
   function startJob() {
     const J = jobs[ji];
-    keys.forEach((k, i) => (st.boxes[k].on = !!J.c[i]));
+    baseKeys.forEach((k, i) => (st.boxes[k].on = !!J.c[i]));
     Object.assign(st.desk, desk0);
     const on = keys.filter((k) => st.boxes[k].on);
     if (J.seed === "km") kmeansSeed(on);
@@ -2185,6 +2192,12 @@ function drawGrid() {
       );
     for (let u = 0; u <= B.w + 1e-6; u += step * 2)
       el("text", { x: X(v0) + 6, y: Y(u) + 4, "font-size": 10, fill: "var(--mute)" }, g, u + " ft");
+    const snare = st.groups.find(G => G.kitPart === 'snare');
+    if ($('kitGrid').checked && snare && B.type === 'stage') {
+      const vmin=Math.max(v0,snare.v-4), vmax=Math.min(v1,snare.v+4), umin=Math.max(0,snare.u-4), umax=Math.min(B.w,snare.u+4);
+      for (let n=Math.ceil(vmin*2); n<=Math.floor(vmax*2); n++) el('line',{x1:X(n/2),x2:X(n/2),y1:Y(umin),y2:Y(umax),stroke:'var(--line2)','stroke-width':n%2?.4:.8,'data-kit-grid':'1'},g);
+      for (let n=Math.ceil(umin*2); n<=Math.floor(umax*2); n++) el('line',{x1:X(vmin),x2:X(vmax),y1:Y(n/2),y2:Y(n/2),stroke:'var(--line2)','stroke-width':n%2?.4:.8,'data-kit-grid':'1'},g);
+    }
     drawDir();
     return;
   }
@@ -2571,9 +2584,12 @@ function draw(light) {
       const p = toField(G, x * k, y * k);
       d += (i ? "L" : "M") + X(p.v).toFixed(1) + " " + Y(p.u).toFixed(1);
     });
-    el("path", { d: d + "Z", fill: K.c, "fill-opacity": isSel ? 0.28 : 0.16, stroke: isSel ? "var(--mic)" : K.c, "stroke-width": isSel ? 2.2 : 0.9 }, g);
+    if (G.kitPart) {
+      el('circle',{cx:X(G.v),cy:Y(G.u),r:G.kitRadius*S,fill:G.kitPart==='cymbal'||G.kitPart==='hat'?'#c5a04a':'#9c4942',stroke:isSel?'var(--mic)':'var(--ink)','stroke-width':isSel?2:1,'data-kit-piece':G.kitPart},g);
+      if (G.kitPart==='hat' || G.kitPart==='cymbal') el('circle',{cx:X(G.v),cy:Y(G.u),r:1.5,fill:'var(--ink)'},g);
+    } else el("path", { d: d + "Z", fill: K.c, "fill-opacity": isSel ? 0.28 : 0.16, stroke: isSel ? "var(--mic)" : K.c, "stroke-width": isSel ? 2.2 : 0.9 }, g);
     const tip = { v: G.v + fr.f.v * (shapeOf(G).xmax * k + 1.5), u: G.u + fr.f.u * (shapeOf(G).xmax * k + 1.5) };
-    el(
+    if (!G.kitPart) el(
       "line",
       {
         x1: X(G.v),
@@ -2586,7 +2602,7 @@ function draw(light) {
       },
       g,
     );
-    if (showPpl) {
+    if (showPpl && !G.kitPart) {
       const footprint = footprintEdges(G);
       for (const q of people(G)) {
         const cx = X(q.v),
@@ -2646,7 +2662,7 @@ function draw(light) {
         x: X(G.v),
         y: Y(G.u) - 3,
         "text-anchor": "middle",
-        "font-size": 12,
+        "font-size": G.kitPart ? 8 : 12,
         "font-weight": 600,
         fill: "var(--ink)",
         "paint-order": "stroke",
@@ -2656,7 +2672,7 @@ function draw(light) {
       g,
       G.l.replace(" part", ""),
     );
-    el(
+    if (!G.kitPart) el(
       "text",
       {
         "data-cx": X(G.v),
@@ -2673,11 +2689,11 @@ function draw(light) {
       g,
       G.n + " players",
     );
-    if (showSp && G.spectrumHidden !== true) {
+    if (showSp && !G.kitPart && G.spectrumHidden !== true) {
       const gg = el("g", { transform: `translate(${(X(G.v) - 24).toFixed(1)},${(Y(G.u) + 16).toFixed(1)})` }, g);
       gg.innerHTML = specSVG(K.bp, 48, 16, "", { range: 40, grid: false, sw: 1.4, style:G.spectrumStyle });
     }
-    g.dataset.tip = `${esc(G.l)} · ${esc(G.n)} players · ${G.a} sq ft each${
+    g.dataset.tip = G.kitPart ? `${esc(G.l)} · drum kit sound source` : `${esc(G.l)} · ${esc(G.n)} players · ${G.a} sq ft each${
       G.link
         ? "<br>Shares a mic with " +
           members(G.k)
@@ -3249,9 +3265,10 @@ function renderSel() {
       near = soundAt({ v: G.v, u: G.u });
     b.innerHTML = `<div class="b6">${esc(G.l)}</div><div class="m">${where(G)}</div>
   <div class="row"><button id="eMic" ${spareMic ? "" : "disabled"}>Add a mic to this section</button><button data-next="locker">Mic locker…</button></div>${spareMic ? "" : '<p class="m">No spare mics are available. Open the mic locker to review your inventory.</p>'}
-  <div class="row"><span>Players</span><input type="number" id="eN" min="1" step="1" value="${esc(G.n)}"></div>
-  <div class="row"><span>Sq ft per player</span><input type="number" id="eA" min="4" max="80" step="1" value="${G.a}"></div>
-  <div class="row"><span>Shape</span><select id="eS">${Object.keys(SHAPES)
+  ${G.kitPart ? '<p class="m">One drum-kit sound source; the kit counts as one drummer.</p>' : ''}
+  <div class="row"><span>Players</span><input type="number" id="eN" min="1" step="1" value="${esc(G.n)}" ${G.kitPart?'disabled':''}></div>
+  <div class="row"><span>Sq ft per player</span><input type="number" id="eA" min="4" max="80" step="1" value="${G.a}" ${G.kitPart?'disabled':''}></div>
+  <div class="row"><span>Shape</span><select id="eS" ${G.kitPart?'disabled':''}>${Object.keys(SHAPES)
     .map((s) => opt(s, G.shape, SHAPES[s].label))
     .join("")}</select>${G.shape === "custom" ? '<button id="eRedraw">Redraw</button>' : ""}</div>
   <label class="row"><input type="checkbox" id="eFreeRotation" ${G.freeRotation ? 'checked' : ''}> Keep rotation independent of director</label>
@@ -3629,11 +3646,17 @@ function renderSel() {
     .map((x) => opt(x, B.wire ? B.wire.to : B.up, x === "desk" ? "Desk" : st.boxes[x].name))
     .join("")}</select></div>
   ${wireRow(B.wire, "b")}
-  <div class="m">${res.load[sel.k]}/${B.cap} input channels${B.returns != null ? ` · ${B.returns} returns (not routed)` : ""} · trunk ${u ? u.need : "–"} of ${B.trunk} ft</div>`;
+  <div class="m">${res.load[sel.k]}/${B.cap} input channels · trunk ${u ? u.need : "–"} of ${B.trunk} ft</div>
+  ${B.returns != null ? `<div class="row"><label>Returns in use <input id="bReturnsUsed" type="number" min="0" max="${B.returns}" step="1" value="${Math.max(0, Math.min(B.returns, B.returnsUsed || 0))}" aria-label="Snake returns in use" class="w56"></label><span class="m">of ${B.returns}; destinations are not tracked</span></div><div id="bReturnsError" class="err" role="status"></div>` : ""}`;
     $("bU").onchange = () => {
       if (B.wire) B.wire.to = $("bU").value;
       else B.up = $("bU").value;
       draw(true);
+    };
+    if (B.returns != null) $('bReturnsUsed').onchange = () => {
+      const input = $('bReturnsUsed'), value = Number(input.value);
+      if (!input.value.trim() || !Number.isInteger(value) || value < 0 || value > B.returns) { $('bReturnsError').textContent = `Enter a whole number from 0 to ${B.returns}.`; return; }
+      B.returnsUsed = value; draw(true);
     };
     wireButtons(B, "b", () => res.boxUp[sel.k] && { t: res.boxUp[sel.k].u, pts: res.boxUp[sel.k].pts });
   } else
@@ -3739,7 +3762,7 @@ function renderChan() {
 
 /* ---------- tabs ---------- */
 function renderStats() {
-  const tot = st.groups.reduce((a, G) => a + G.n, 0),
+  const tot = st.groups.reduce((a, G) => a + groupPlayerCount(G), 0),
     ch = st.mics.reduce((a, m) => a + (MODELS[m.model].ch || 1), 0),
     area_ = st.groups.reduce((a, G) => a + area(G), 0);
   let minU = 1e9,
@@ -3779,7 +3802,7 @@ function renderStats() {
         return own > 0 ? dB(own) - dB(sp.tot - own) : null;
       })
       .filter((x) => x != null);
-    h += `<tr><td>${esc(G.l)}</td><td>${esc(G.n)}</td><td>${G.a}</td><td>${Math.round(area(G))} sq ft</td><td>${SHAPES[G.shape].label.split(" (")[0]}</td><td>${
+    h += `<tr><td>${esc(G.l)}</td><td>${G.kitPart ? 'kit source' : esc(G.n)}</td><td>${G.kitPart ? '–' : G.a}</td><td>${G.kitPart ? '–' : Math.round(area(G))+' sq ft'}</td><td>${G.kitPart ? '–' : SHAPES[G.shape].label.split(" (")[0]}</td><td>${
       ms.length
         ? ms.map((m) => m.model).join(", ") +
           (G.link
@@ -3788,10 +3811,12 @@ function renderStats() {
                 .map((x) => esc(x.l.replace(" part", "")))
                 .join(", ")})</span>`
             : "")
+        : G.kitPart
+          ? '<span class="m">no close mic</span>'
         : G.kind === "cym"
           ? '<span class="m">drumline overhead</span>'
           : '<span class="warn">none</span>'
-    }</td><td>${ms.length ? Math.round(members(G.k).reduce((a, x) => a + x.n, 0) / ms.length) : "–"}</td><td>~${lvl.toFixed(0)} dB</td><td class="${bl.length && Math.max(...bl) < -6 ? "warn" : ""}">${bl.length ? bl.map((x) => (x >= 0 ? "+" : "") + x.toFixed(0) + " dB").join(", ") : "–"}</td></tr>`;
+    }</td><td>${!G.kitPart && ms.length ? Math.round(members(G.k).reduce((a, x) => a + x.n, 0) / ms.length) : "–"}</td><td>~${lvl.toFixed(0)} dB</td><td class="${bl.length && Math.max(...bl) < -6 ? "warn" : ""}">${bl.length ? bl.map((x) => (x >= 0 ? "+" : "") + x.toFixed(0) + " dB").join(", ") : "–"}</td></tr>`;
   }
   h += `</table></div><p class="m">“Own vs bleed” is the section's level at its own mic minus everything else the mic hears: positive means the section is louder than the bleed.</p>`;
   const byModel = {};
@@ -3816,7 +3841,7 @@ function placeCustomSnake(id) {
   if (st.boxes[id]) { st.boxes[id].on = true; return; }
   const B = bgDims();
   st.boxes[id] = { name: entry.name, short: `${entry.inputs}/${entry.returns}`, trunk: entry.trunk, cap: entry.inputs,
-    returns: entry.returns, v: B.type === "field" ? 105 : B.type === "stage" ? B.front + B.d/2 : B.d/2,
+    returns: entry.returns, returnsUsed: 0, v: B.type === "field" ? 105 : B.type === "stage" ? B.front + B.d/2 : B.d/2,
     u: B.type === "field" ? 88 : B.w/2, up: "auto", ups: ["desk"], on: true, custom: true };
 }
 function renderInv() {
@@ -4315,8 +4340,9 @@ function computePhase() {
           lb = dB(B.sp.by[G.k]);
         const diff = Math.abs(la - lb);
         if (diff > 9.5) continue;
-        const da = Math.hypot(A.p.v - G.v, A.p.u - G.u, A.m.h - KIND[G.kind].h),
-          db = Math.hypot(B.p.v - G.v, B.p.u - G.u, B.m.h - KIND[G.kind].h),
+        const sourceZ=groupSoundHeight(G)+elevAt(G.v,G.u),
+          da = Math.hypot(A.p.v - G.v, A.p.u - G.u, micZ(A.m) - sourceZ),
+          db = Math.hypot(B.p.v - G.v, B.p.u - G.u, micZ(B.m) - sourceZ),
           ms = Math.abs(da - db) / 1.125;
         if (ms < 0.5) continue;
         if (!best || diff < best.diff) best = { G, diff, ms };
@@ -4377,12 +4403,12 @@ function drawPhase() {
 
 /* ---------- lists in windows ---------- */
 function renderLists() {
-  $("secList").innerHTML = st.groups.map(G => `<div class="secrow" data-side-section="${esc(G.k)}"><span class="sw" style="background:${KIND[G.kind].c}"></span>${esc(G.l)}<span class="m mla">${G.n}</span></div>`).join('');
+  $("secList").innerHTML = st.groups.map(G => `<div class="secrow" data-side-section="${esc(G.k)}"><span class="sw" style="background:${KIND[G.kind].c}"></span>${esc(G.l)}<span class="m mla">${G.kitPart ? 'kit source' : G.n}</span></div>`).join('');
   $('secList').querySelectorAll('[data-side-section]').forEach(row => row.onclick = () => { sel={t:'g',k:row.dataset.sideSection}; showWin('inspector'); draw(true); });
   $("instrumentGrid").innerHTML = '<details class="panelHelp"><summary aria-label="Instrumentation grid help">ⓘ Help</summary><p class="m">Edit formation and spacing here. Player footprint is the space occupied by one person and their instrument.</p></details><div class="instrumentScrollTop" aria-label="Scroll instrumentation columns"><div></div></div><div class="tw"><table><thead><tr><th>Remove</th><th>Section</th><th>Players</th><th>Sq ft / player</th><th>Formation</th><th>Player footprint</th></tr></thead><tbody>' + st.groups
     .map(
       (G) =>
-        `<tr data-sk="${esc(G.k)}"><td><button class="hb" data-section-delete="${esc(G.k)}" aria-label="Delete ${esc(G.l)}">✕</button></td><td><button class="hb" data-section-select="${esc(G.k)}" title="Select this section">${esc(G.l)}</button></td><td><input type="number" min="1" step="1" value="${G.n}" data-section-count="${esc(G.k)}" aria-label="${esc(G.l)} players" class="w56"></td><td><input type="number" min="4" max="80" step="1" value="${G.a}" data-section-area="${esc(G.k)}" aria-label="${esc(G.l)} square feet per player" class="w56"></td><td><select data-section-shape="${esc(G.k)}" aria-label="${esc(G.l)} shape">${Object.keys(SHAPES).map(s => opt(s,G.shape,SHAPES[s].label)).join('')}</select></td><td><button data-foot-edit="${esc(G.k)}" aria-label="Edit ${esc(G.l)} player footprint">Edit footprint…</button></td></tr>`,
+        `<tr data-sk="${esc(G.k)}"><td><button class="hb" data-section-delete="${esc(G.k)}" aria-label="Delete ${esc(G.l)}">✕</button></td><td><button class="hb" data-section-select="${esc(G.k)}" title="Select this section">${esc(G.l)}</button></td>${G.kitPart ? '<td colspan="4" class="m">Drum-kit source · one drummer for the kit</td>' : `<td><input type="number" min="1" step="1" value="${G.n}" data-section-count="${esc(G.k)}" aria-label="${esc(G.l)} players" class="w56"></td><td><input type="number" min="4" max="80" step="1" value="${G.a}" data-section-area="${esc(G.k)}" aria-label="${esc(G.l)} square feet per player" class="w56"></td><td><select data-section-shape="${esc(G.k)}" aria-label="${esc(G.l)} shape">${Object.keys(SHAPES).map(s => opt(s,G.shape,SHAPES[s].label)).join('')}</select></td><td><button data-foot-edit="${esc(G.k)}" aria-label="Edit ${esc(G.l)} player footprint">Edit footprint…</button></td>`}</tr>`,
     )
     .join("") + '</tbody></table></div>';
   $('instrumentGrid').querySelectorAll('[data-section-select],[data-section-delete]').forEach(b => b.onclick = () => {
@@ -4444,6 +4470,59 @@ function renderLists() {
 /* ---------- inventory tabs ---------- */
 const qtyCtl = (path, val) =>
   `<span class="qty"><button data-inc="${path}" data-d="-1" aria-label="Fewer">−</button><b>${val || 0}</b><button data-inc="${path}" data-d="1" aria-label="More">+</button></span>`;
+const MIC_RANK_CATEGORIES = ['Dynamic', 'SDC', 'Tube SDC', 'LDC', 'Tube LDC', 'Ribbon', 'Stereo', 'Other'];
+function micRanking() {
+  const value = setting('mic.ranking');
+  return {groups: {...(value?.groups || {})}, categories: {...(value?.categories || {})}};
+}
+function micRankCategory(key, prefs = micRanking()) {
+  if (MIC_RANK_CATEGORIES.includes(prefs.categories[key])) return prefs.categories[key];
+  const model = MODELS[key] || {}, type = model.type || '';
+  if (model.pat === 'xy' || model.ch === 2 || /stereo|\bXY\b/i.test(key + ' ' + type)) return 'Stereo';
+  return MIC_RANK_CATEGORIES.find(category => category !== 'Stereo' && category !== 'Other' && type === category) || 'Other';
+}
+function micRankedGroup(category, prefs = micRanking()) {
+  const owned = Object.keys(MODELS).filter(key => MODELS[key].n > 0 && micRankCategory(key, prefs) === category);
+  const ordered = Array.isArray(prefs.groups[category]) ? prefs.groups[category] : [];
+  return [...ordered.filter((key, index) => owned.includes(key) && ordered.indexOf(key) === index), ...owned.filter(key => !ordered.includes(key)).sort((a,b) => a.localeCompare(b))];
+}
+function saveMicRanking(prefs) { settings.set('mic.ranking', prefs); window.dispatchEvent(new Event('rt:micrankingchange')); }
+function renderMicRanking() {
+  const select = $('micRankCategory'), category = select.value || 'Dynamic', prefs = micRanking(), list = micRankedGroup(category, prefs);
+  $('micRankList').innerHTML = list.length ? list.map((key, index) => `<div class="micRankRow" draggable="true" data-rank-mic="${esc(key)}"><span class="micRankHandle" aria-hidden="true">⋮⋮</span><span class="micRankName">${esc(key)}</span><label class="m">Group <select data-rank-category="${esc(key)}" aria-label="Preference category for ${esc(key)}">${MIC_RANK_CATEGORIES.map(c => `<option${c === category ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label><button data-rank-move="up" data-rank-key="${esc(key)}" aria-label="Move ${esc(key)} up" ${index === 0 ? 'disabled' : ''}>↑</button><button data-rank-move="down" data-rank-key="${esc(key)}" aria-label="Move ${esc(key)} down" ${index === list.length-1 ? 'disabled' : ''}>↓</button></div>`).join('') : '<p class="m">No owned microphones in this category. Add owned mics in Inventory, or move one here from another category.</p>';
+}
+function openMicRanking() {
+  const select = $('micRankCategory');
+  if (!select.options.length) select.innerHTML = MIC_RANK_CATEGORIES.map(c => `<option>${esc(c)}</option>`).join('');
+  $('micRankModal').hidden = false; $('micRankStatus').textContent = ''; renderMicRanking(); select.focus();
+}
+function closeMicRanking() { $('micRankModal').hidden = true; $('micRankOpen')?.focus(); }
+function moveMicRank(key, target) {
+  const category = $('micRankCategory').value, prefs = micRanking(), order = micRankedGroup(category, prefs), from = order.indexOf(key);
+  if (from < 0 || target < 0 || target >= order.length || target === from) return;
+  order.splice(from, 1); order.splice(target, 0, key); prefs.groups[category] = order; saveMicRanking(prefs); renderMicRanking();
+  $('micRankStatus').textContent = `${key} is now preference ${target+1} of ${order.length} in ${category}.`;
+}
+$('micRankCategory').addEventListener('change', renderMicRanking);
+$('micRankClose').addEventListener('click', closeMicRanking);
+$('micRankModal').addEventListener('click', e => { if (e.target === $('micRankModal')) closeMicRanking(); });
+$('micRankModal').addEventListener('keydown', e => { if(e.key === 'Escape') { e.stopPropagation(); closeMicRanking(); } });
+$('micRankList').addEventListener('click', e => {
+  const button = e.target.closest('[data-rank-move]'); if (!button) return;
+  const order = micRankedGroup($('micRankCategory').value), index = order.indexOf(button.dataset.rankKey);
+  moveMicRank(button.dataset.rankKey, index + (button.dataset.rankMove === 'up' ? -1 : 1));
+  [...$('micRankList').querySelectorAll('[data-rank-move]')].find(el => el.dataset.rankKey === button.dataset.rankKey && el.dataset.rankMove === button.dataset.rankMove && !el.disabled)?.focus();
+});
+$('micRankList').addEventListener('change', e => {
+  const select = e.target.closest('[data-rank-category]'); if (!select || !MIC_RANK_CATEGORIES.includes(select.value)) return;
+  const prefs = micRanking(); prefs.categories[select.dataset.rankCategory] = select.value; saveMicRanking(prefs);
+  $('micRankStatus').textContent = `${select.dataset.rankCategory} moved to ${select.value}.`; renderMicRanking();
+});
+let draggedMicRank = null;
+$('micRankList').addEventListener('dragstart', e => { const row = e.target.closest('[data-rank-mic]'); if (!row) return; draggedMicRank = row.dataset.rankMic; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', draggedMicRank); });
+$('micRankList').addEventListener('dragover', e => { if (draggedMicRank && e.target.closest('[data-rank-mic]')) e.preventDefault(); });
+$('micRankList').addEventListener('drop', e => { const row=e.target.closest('[data-rank-mic]'); if (!row || !draggedMicRank) return; e.preventDefault(); moveMicRank(draggedMicRank, micRankedGroup($('micRankCategory').value).indexOf(row.dataset.rankMic)); draggedMicRank=null; });
+$('micRankList').addEventListener('dragend', () => { draggedMicRank=null; });
 function invHead(t, sub) {
   return `<h4 style="margin-top:0">${t}</h4>${sub ? `<p class="m" style="margin:0 0 6px">${sub}</p>` : ""}`;
 }
@@ -4462,12 +4541,13 @@ function renderInvTabs() {
       a = avail(k);
     h += `<tr><td><button class="hb" data-info="${esc(k)}" aria-label="Info about ${esc(k)}">ⓘ</button></td><td>${esc(k)}${M.custom ? ' <span class="badge">new model</span>' : ""}</td><td>${M.type}</td><td><input type="number" min="0" step="1" data-mown="${esc(k)}" value="${M.n || 0}" aria-label="${esc(k)} owned" class="w56"></td><td>${qtyCtl("micAdd|" + k, I.micAdd[k])}</td><td>${u}</td><td class="${u > a ? "warn" : u > M.n ? "warn" : ""}">${a - u}${u > M.n ? ' <span class="badge">uses added</span>' : ""}</td></tr>`;
   }
-  h += `</table></div>`;
+  h += `</table></div><div class="row"><button id="micRankOpen">My mic preferences…</button></div>`;
   const nmForm = `<div class="row"><input id="nmBrand" placeholder="Brand" class="w110" aria-label="Custom mic brand"><input id="nmModel" placeholder="Model" class="w110" aria-label="Custom mic model">
  <select id="nmType" aria-label="Custom mic type">${["Dynamic", "SDC", "LDC", "Tube LDC", "Tube SDC", "Ribbon"].map((t) => `<option>${t}</option>`).join("")}</select>
  <select id="nmPat" aria-label="Custom mic pattern">${["cardioid", "supercardioid", "hypercardioid", "omni", "figure-8", "wide cardioid"].map((t) => `<option>${t}</option>`).join("")}</select>
  <input id="nmQty" type="number" min="1" value="1" aria-label="Quantity to buy" class="w56"><button id="nmAdd">Add</button></div><div id="nmErr" class="err"></div>`;
   $("ivMics").innerHTML = h;
+  $('micRankOpen').onclick = openMicRanking;
   if (!$("nmBrand")) $("nmWrap").innerHTML = nmForm;
   $("nmAdd").onclick = () => {
     const b = $("nmBrand").value.trim(),
@@ -4551,9 +4631,9 @@ function renderInvTabs() {
     k_ += `<tr><td>${SNK[id][0]}${!I.starterPackage && SNK[id][1] ? ` <span class="m">${SNK[id][1]}</span>` : ""}</td><td>${I.starterPackage ? 0 : 1}</td><td>${qtyCtl("snakeAdd|" + id, I.snakeAdd[id])}</td><td>${st.boxes[id].on ? `yes, ${res_.load[id]}/${st.boxes[id].cap} ch` : "no"}</td></tr>`;
   for (const [id, snake] of Object.entries(I.customSnakes)) {
     const box = st.boxes[id];
-    k_ += `<tr><td>${esc(snake.name)} · ${snake.inputs} in / ${snake.returns} returns · ${snake.trunk} ft</td><td>1</td><td>—</td><td>${box?.on ? `${res_.load[id] || 0}/${box.cap} inputs` : `<button data-place-custom-snake="${esc(id)}">Add to scene</button>`}</td></tr>`;
+    k_ += `<tr><td>${esc(snake.name)} · ${snake.inputs} in / ${snake.returns} returns · ${snake.trunk} ft</td><td>1</td><td>—</td><td>${box?.on ? `${res_.load[id] || 0}/${box.cap} inputs · ${Math.max(0, Math.min(box.returns || 0, box.returnsUsed || 0))}/${box.returns || 0} returns` : `<button data-place-custom-snake="${esc(id)}">Add to scene</button>`}</td></tr>`;
   }
-  $("ivSnakes").innerHTML = k_ + `</table><h4>Add a snake</h4><div class="row"><label>Name <input id="snakeName" maxlength="80" aria-label="Snake name"></label><label>Mic inputs <input id="snakeInputs" type="number" min="1" max="128" value="16" class="w56" aria-label="Snake mic inputs"></label><label>Stage returns <input id="snakeReturns" type="number" min="0" max="64" value="4" class="w56" aria-label="Snake stage returns"></label><label>Length ft <input id="snakeLength" type="number" min="1" max="1000" value="100" class="w56" aria-label="Snake length in feet"></label><button id="snakeCreate">Add snake</button></div><p class="m">Mic inputs feed the mixer; returns go back to the stage. Return routing is not calculated yet. Each entry represents one owned snake.</p><div id="snakeError" class="err" role="status"></div>`;
+  $("ivSnakes").innerHTML = k_ + `</table><h4>Add a snake</h4><div class="row"><label>Name <input id="snakeName" maxlength="80" aria-label="Snake name"></label><label>Mic inputs <input id="snakeInputs" type="number" min="1" max="128" value="16" class="w56" aria-label="Snake mic inputs"></label><label>Stage returns <input id="snakeReturns" type="number" min="0" max="64" value="4" class="w56" aria-label="Snake stage returns"></label><label>Length ft <input id="snakeLength" type="number" min="1" max="1000" value="100" class="w56" aria-label="Snake length in feet"></label><button id="snakeCreate">Add snake</button></div><p class="m">Mic inputs feed the mixer; returns go back to the stage. Select a placed snake to record how many returns are in use; destinations are not tracked. Each entry represents one owned snake.</p><div id="snakeError" class="err" role="status"></div>`;
   $("snakeCreate").onclick = () => {
     try { const id=addCustomSnake($("snakeName").value, +$("snakeInputs").value, +$("snakeReturns").value, +$("snakeLength").value); placeCustomSnake(id); draw(); status("Snake added to inventory and the current scene."); }
     catch (e) { $("snakeError").textContent = e.message; }
@@ -4998,12 +5078,13 @@ const MIC_RETAIL = {
   'Behringer C2': {usd:25.95,packSize:2,url:'https://www.sweetwater.com/store/detail/C2m--behringer-c-2-matched-studio-condenser-microphones-pair',date:'2026-11-25',note:'$51.90 per matched pair'},
   'Samson CO2': {usd:89.995,packSize:2,url:'https://www.sweetwater.com/store/detail/C02--samson-c02-stereo-pair',date:'2026-11-25',note:'$179.99 per pair'},
   'Rode NT5': {usd:229,url:'https://www.sweetwater.com/c105--Rode_Cardioid_Condenser_Microphones',date:'2026-11-25'},
-  'Shure SM57': {usd:109,url:'https://www.sweetwater.com/brand/shure/dynamic-microphones',date:'2026-11-25'},
-  'Shure SM58': {usd:109,url:'https://www.sweetwater.com/brand/shure/dynamic-microphones',date:'2026-11-25'},
+  'Shure SM57': {usd:89,url:'https://www.sweetwater.com/store/detail/SM57--shure-sm57-cardioid-dynamic-instrument-microphone',date:'2026-11-27',note:'Sale price; regular price $109'},
+  'Shure SM58': {usd:89,url:'https://www.sweetwater.com/store/detail/SM58--shure-sm58-cardioid-dynamic-vocal-microphone',date:'2026-11-27',note:'Sale price; regular price $109'},
   'Shure Beta 58A': {usd:179,url:'https://www.sweetwater.com/brand/shure/dynamic-microphones',date:'2026-11-25'},
   'Sennheiser e609': {usd:79,url:'https://www.sweetwater.com/store/detail/E609Silver--sennheiser-e-609-silver-dynamic-supercardioid-guitar-microphone',date:'2026-11-25'},
-  'Sennheiser e906': {usd:219,url:'https://www.sweetwater.com/store/detail/E609Silver--sennheiser-e-609-silver-dynamic-supercardioid-guitar-microphone',date:'2026-11-25'},
-  'Audix i5': {usd:105,url:'https://www.sweetwater.com/store/detail/E609Silver--sennheiser-e-609-silver-dynamic-supercardioid-guitar-microphone',date:'2026-11-25'},
+  'Sennheiser e906': {usd:219,url:'https://www.sweetwater.com/store/detail/e906--sennheiser-e-906-supercardioid-dynamic-instrument-microphone',date:'2026-11-27'},
+  'Audix i5': {usd:79,url:'https://www.sweetwater.com/store/detail/i5--audix-i5-dynamic-microphone',date:'2026-11-27',note:'Sale price; regular price $105'},
+  'Audio Technica AT2020': {usd:99,url:'https://www.sweetwater.com/store/detail/AT2020--audio-technica-at2020-cardioid-condenser-microphone',date:'2026-11-27',note:'Sale price; regular price $119'},
   'Audio Technica AT2035': {usd:159,url:'https://www.sweetwater.com/c105--Audio-Technica_Mono_Condenser_Microphones',date:'2026-11-25'},
   'Audio Technica AT4040': {usd:329,url:'https://www.sweetwater.com/c105--Audio-Technica_Mono_Condenser_Microphones',date:'2026-11-25'},
   'Audio Technica AT4050': {usd:769,url:'https://www.sweetwater.com/c105--Audio-Technica_Mono_Condenser_Microphones',date:'2026-11-25'},
@@ -5456,8 +5537,9 @@ function openDraw(G) {
 function stageFitAnalysis() {
   const B=bgDims();
   if (B.type !== "stage") return { messages:[], required:0, available:0 };
-  const available=B.w*B.d, required=st.groups.reduce((sum,g)=>sum+area(g),0), messages=[];
+  const kitPieces=st.groups.filter(g=>g.kitPart), available=B.w*B.d, required=st.groups.filter(g=>!g.kitPart).reduce((sum,g)=>sum+area(g),0)+(kitPieces.length?64:0), messages=[];
   if (required>available) messages.push({text:`Estimated formation area ${Math.round(required)} sq ft exceeds the ${Math.round(available)} sq ft stage (includes spacing allowance).`,sel:null});
+  for(const g of kitPieces) { const r=g.kitRadius || .4; if(g.v-r<B.front || g.v+r>B.front+B.d || g.u-r<0 || g.u+r>B.w) messages.push({text:`${g.l}: the drum-kit piece extends beyond the stage.`,sel:{t:'g',k:g.k}}); }
   const outside=(v,u)=>v<B.front-1e-6 || v>B.front+B.d+1e-6 || u< -1e-6 || u>B.w+1e-6;
   const allBuckets=new Map(), sectionPairs=new Map(), cellSize=12;
   const dot=(a,b)=>a.v*b.v+a.u*b.u;
@@ -5467,6 +5549,7 @@ function stageFitAnalysis() {
     return delta < radius(a)+radius(b)-1e-6;
   });
   for(const [gi,g] of st.groups.entries()){
+    if(g.kitPart) continue; // kit pieces are sound sources for one drummer, not separate player footprints
     const m=footprintMetric(g), points=people(g);
     let count=0;
     for(const q of points){
@@ -5536,7 +5619,7 @@ function buildConsole() {
   latestStageFit.messages.forEach(m=>add("space", "Warning", m.text, m.sel));
   for (let i = 0; i < gs.length; i++)
     for (let j = 0; j < gs.length; j++) {
-      if (i === j) continue;
+      if (i === j || (gs[i].kitPart && gs[j].kitPart)) continue;
       const A = gs[i],
         B = gs[j];
       if (dist(A, B) > 3.2 * (scaleK(A) + scaleK(B)) + 4) continue;
@@ -5730,6 +5813,7 @@ function presetMic(G, model, h, label, lat = 0) {
     label,
     ...defaultMicOffset(G, lat),
   });
+  return st.mics[st.mics.length - 1];
 }
 function clearStagePreset() {
   if ((st.bg && st.bg.type) !== "stage") switchBg("stage");
@@ -5757,24 +5841,67 @@ function addKit(B, style, at = { v: B.front + B.d * 0.62, u: B.w / 2 }) {
     gs.push(G);
     return G;
   };
-  const kick = add("kitKick", "Kick drum", "kck", -2, 0, 12),
-    snare = add("kitSnare", "Snare", "snr", -3, -3, 12),
-    toms = add("kitToms", "Toms", "tom", 1, -1, 16),
-    hat = add("kitHat", "Hi-hat", "hh", -2, -6, 10),
-    cym = add("kitCym", "Cymbals", "cym", 2, 4, 14);
+  const part = (k,l,kind,dv,du,type,radius,height) => { const G=add(k,l,kind,dv,du,4); G.kitPart=type; G.kitRadius=radius; G.kitHeight=height; G.freeRotation=true; return G; };
+  const kick = part('kitKick','Kick drum','kck',0,0,'kick',.92,1.8),
+    snare = part('kitSnare','Snare','snr',-1.2,-.72,'snare',.42,1.63),
+    rack = part('kitRack1','Rack tom','tom',.25,.08,'rack',.38,2.2),
+    floor = part('kitFloor1','Floor tom','tom',-1.15,1.42,'floor',.55,1.54),
+    hat = part('kitHat','Hi-hat','hh',-.75,-1.72,'hat',.42,2.16);
+  part('kitRide','Ride cymbal','cym',-1.2,1.72,'cymbal',.62,2.65);
+  part('kitCrash1','Crash cymbal','cym',.45,-1.2,'cymbal',.5,3);
   if (loud) {
-    [kick, snare, toms, cym].forEach((G) => (G.a += 3));
-    kick.l = "Kick drum (rock)";
-    cym.l = "Cymbals (rock)";
+    part('kitRack2','Rack tom 2','tom',.25,.9,'rack',.38,2.05);
+    part('kitCrash2','Crash cymbal 2','cym',.45,1.05,'cymbal',.5,3.15);
   }
-  presetMic(kick, "Behringer KM1200", 2.2, "inside/port");
-  presetMic(snare, "Shure SM57", 3, "top");
-  presetMic(toms, "Behringer TM1200", 3, "toms");
-  presetMic(hat, "Behringer C2", 5, "hat");
-  presetMic(cym, "Behringer C2", 7, "overhead", -0.35);
-  presetMic(cym, "Behringer C2", 7, "overhead", 0.35);
+  const close = (G,model,h,label,dv,du) => { const m=presetMic(G,model,h,label); if(m) Object.assign(m,{dv,du}); };
+  close(kick, 'Behringer KM1200', 1.1, 'kick', .7, 0);
+  close(snare, 'Shure SM57', 1.85, 'snare top', .2, 0);
+  close(rack, 'Behringer TM1200', 2.4, 'rack tom', .2, 0);
+  close(floor, 'Behringer TM1200', 1.8, 'floor tom', .2, 0);
+  close(hat, 'Behringer C2', 2.7, 'hi-hat', .2, 0);
+  for (const [label,du] of [['Overhead L',-1.5],['Overhead R',1.5]]) {
+    const m=presetMic(snare,'Behringer C2',4.8,label);
+    if (m) Object.assign(m,{dv:0,du,kitRole:'overhead'});
+  }
+  levelKitOverheads();
   return gs;
 }
+function levelKitOverheads() {
+  const snare=st.groups.find(g=>g.kitPart==='snare'); if(!snare) return;
+  const targetZ=(snare.kitHeight || 1.63)+elevAt(snare.v,snare.u)+3.17;
+  st.mics.filter(m=>m.kitRole==='overhead' && m.g===snare.k).forEach(m=>{const p=micPos(m);m.h=Math.max(.1,targetZ-elevAt(p.v,p.u));});
+}
+function kitOverheadDistances() {
+  const snare=st.groups.find(g=>g.kitPart==='snare');
+  if(!snare) return null;
+  const targetZ=(snare.kitHeight || 1.63)+elevAt(snare.v,snare.u);
+  const mics=st.mics.filter(m=>m.kitRole==='overhead' && m.g===snare.k).map(m=>{
+    const p=micPos(m); return {id:m.id,label:m.label || micName(m),distance:Math.hypot(p.v-snare.v,p.u-snare.u,micZ(m)-targetZ)};
+  });
+  return {snare,mics,gap:mics.length===2?Math.abs(mics[0].distance-mics[1].distance):null};
+}
+function renderKitTools() {
+  const data=kitOverheadDistances(); $('kitTools').hidden=!data;
+  if (!data) return;
+  const ftIn = ft => {const inches=Math.round(ft*12); return `${Math.floor(inches/12)} ft ${inches%12} in`;};
+  $('kitDistances').innerHTML = data.mics.length ? data.mics.map(m=>`<div>${esc(m.label)} → snare: <b>${ftIn(m.distance)}</b></div>`).join('') + (data.gap===null?'':`<div class="${data.gap<=1/12?'ok':'warn'}">Difference: ${ftIn(data.gap)}${data.gap<=1/12?' · within 1 in':' · re-measure and adjust if matching is intended'}</div>`) : '<p class="m">No kit overheads are present.</p>';
+  $('kitGlyn').disabled=data.mics.length!==2;
+  $('kitAux').disabled=st.groups.some(g=>g.kitPart==='aux');
+}
+$('kitGrid').addEventListener('change',()=>{drawGrid();window.refreshPlannerScene3d?.();});
+$('kitGlyn').addEventListener('click',()=>{
+  const data=kitOverheadDistances(); if(!data || data.mics.length!==2) return;
+  const snare=data.snare, z=(snare.kitHeight || 1.63)+elevAt(snare.v,snare.u), distance=3.5;
+  const positions=[{dv:0,du:0,z:z+distance},{dv:0,du:Math.sqrt(distance*distance-.8*.8),z:z+.8}];
+  data.mics.forEach((entry,i)=>{ const m=st.mics.find(x=>x.id===entry.id), p=positions[i]; m.dv=p.dv; m.du=p.du; m.h=Math.max(.1,p.z-elevAt(snare.v+p.dv,snare.u+p.du)); m.aim='auto'; m.label=i?'Glyn Johns side':'Glyn Johns above'; });
+  draw(true); window.refreshPlannerScene3d?.(); $('kitToolStatus').textContent='Glyn Johns starting positions set. Measure both distances and check phase at the kit.';
+});
+$('kitAux').addEventListener('click',()=>{
+  const data=kitOverheadDistances(); if(!data || st.groups.some(g=>g.kitPart==='aux')) return;
+  const s=data.snare, G=stageGroup('kitAux'+st.nextId++,'Auxiliary percussion','tom',s.v+.3,s.u-2,4);
+  Object.assign(G,{kitPart:'aux',kitRadius:.25,kitHeight:2.5,freeRotation:true}); st.groups.push(G);
+  draw(true); window.refreshPlannerScene3d?.(); $('kitToolStatus').textContent='Auxiliary percussion added. Its sound estimate is a generic tom approximation.';
+});
 function applyPreset(which) {
   const B = clearStagePreset(),
     mid = B.w / 2;
@@ -5793,6 +5920,7 @@ function applyPreset(which) {
       lead = g("rLead", "Lead guitar amp", "gtr", f + d * 0.5, mid + 9, 12),
       rhythm = g("rRhy", "Rhythm guitar amp", "gtr", f + d * 0.5, mid + 15, 12);
     st.risers = [{ id: "r" + st.nextId++, v: f + d * 0.66, u: mid, w: 12, d: 10, h: 1.5 }];
+    levelKitOverheads();
     presetMic(vocal, "Shure Beta 58A", 5, "vocal");
     presetMic(bass, "Shure Beta 52A", 3, "cab");
     presetMic(lead, "Sennheiser e609", 3, "amp");
@@ -5800,6 +5928,7 @@ function applyPreset(which) {
     sel = { t: "g", k: "rVox" };
     heatDirty = true;
     draw(true);
+    window.refreshPlannerScene3d?.();
     status("Rock band loaded on the stage: drum kit, bass, lead and rhythm guitar amps and a lead vocalist. Sound > Frequencies in this layout shows where each one sits.");
     return;
   }
@@ -5808,6 +5937,7 @@ function applyPreset(which) {
     sel = { t: "g", k: "kitSnare" };
     heatDirty = true;
     draw(true);
+    window.refreshPlannerScene3d?.();
     status(
       `${which === "kit-rock" ? "Rock" : "Jazz"} drum kit loaded on the stage with suggested close mics and overheads.`,
     );
@@ -5832,6 +5962,7 @@ function applyPreset(which) {
     trombones = add("jTb", "Trombones", "tb", f + d * 0.53, 29, 20);
   addKit(B, "jazz", { v: f + d * 0.68, u: mid });
   st.risers = [{ id: "r" + st.nextId++, v: f + d * 0.76, u: 18, w: 28, d: 5, h: 1 }];
+  levelKitOverheads();
   presetMic(vocal, "Shure Beta 58A", 5, "vocal");
   presetMic(piano, "Rode NT4 (XY stereo)", 5, "inside lid");
   presetMic(bass, "Shure Beta 52A", 3, "cab/bridge");
@@ -5845,6 +5976,7 @@ function applyPreset(which) {
   sel = { t: "g", k: "jVox" };
   heatDirty = true;
   draw(true);
+  window.refreshPlannerScene3d?.();
   status("Jazz ensemble loaded on the stage: rhythm section, split saxes, brass, vocalist and suggested mics.");
 }
 function applyFieldPreset(which) {
@@ -6074,6 +6206,8 @@ document.querySelectorAll("[data-fieldpreset]").forEach(
     }),
 );
 function renderExtras(light) {
+  if ($('kitGrid').checked) drawGrid();
+  renderKitTools();
   renderLists();
   renderInvTabs();
   renderDb();
@@ -7191,6 +7325,7 @@ $("oClear").onchange = () => {
 const UI_CHECKS = [
     "cmpDiff",
     "tPeople",
+    "kitGrid",
     "tSpec",
     "tSight",
     "tMics",

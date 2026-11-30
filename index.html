@@ -33,7 +33,7 @@
  <div class="menu" data-planner-only><button class="mt">Sound</button><div class="dd">
   <button data-act="layoutfreqs">Frequencies in this layout…</button><button data-act="meter">Add sound meter</button><hr><button data-act="win:playback">Playback visualizer</button><button data-act="win:dbchart">Loudness chart</button></div></div>
  <div class="menu"><button class="mt">Window</button><div class="dd" id="winMenu"></div></div>
- <div class="menu"><button class="mt">Help</button><div class="dd"><button data-act="win:help">Mouse and keyboard</button><button data-act="win:roadmap">Future improvements</button><button id="feedbackOpen">Give feedback… <span class="m">Ctrl+?</span></button></div></div>
+ <div class="menu"><button class="mt">Help</button><div class="dd"><button id="featureGuideOpen">Feature guide…</button><button data-act="win:help">Mouse and keyboard</button><button data-act="win:roadmap">Future improvements</button><button id="feedbackOpen">Give feedback… <span class="m">Ctrl+?</span></button></div></div>
  <button id="cmdOpen" class="cmdOpen" title="Find any command, window or setting (Ctrl+K)">Search <span class="sc">Ctrl+K</span></button>
  <span class="apptitle" id="appTitle">Setup planner</span>
 </div>
@@ -111,6 +111,23 @@
 <div id="cmdModal" class="modalBg cmdBg" hidden role="dialog" aria-modal="true" aria-label="Command search"><div class="cmdBox">
  <input id="cmdQ" type="search" placeholder="Search commands, windows and settings" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="cmdList" aria-label="Search commands, windows and settings">
  <ul id="cmdList" role="listbox"></ul></div></div>
+<div id="featureGuide" class="modalBg" hidden role="dialog" aria-modal="true" aria-labelledby="featureGuideTitle"><div class="mmBox featureGuideBox">
+ <div class="mmHead"><h2 id="featureGuideTitle" style="flex:1">What would you like to do?</h2><button id="featureGuideClose" aria-label="Close feature guide">✕</button></div>
+ <p class="m">Choose a task to open its tools. You can return to any step at any time. For a specific control, use Search or Ctrl+K.</p>
+ <label>Filter tasks <input id="featureGuideFilter" type="search" placeholder="Try room, jazz, microphone, cables…" aria-label="Filter feature guide tasks"></label>
+ <div id="featureGuideTasks" class="featureGuideTasks">
+  <button data-feature="space" data-terms="room dimensions stage field space">Choose a space or set its dimensions <span class="m">Setup planner · Space</span></button>
+  <button data-feature="template" data-terms="jazz rock preset new layout stage template">Start a jazz, rock or other layout <span class="m">Setup planner · Templates</span></button>
+  <button data-feature="musicians" data-terms="instrumentation players groups count sections">Add musicians and instrument groups <span class="m">Setup planner · Musicians</span></button>
+  <button data-feature="mics" data-terms="microphones place mic locker">Place microphones <span class="m">Setup planner · Mics</span></button>
+  <button data-feature="cabling" data-terms="wiring draw cables route snake">Plan and route cables <span class="m">Setup planner · Cabling</span></button>
+  <button data-feature="check" data-terms="sound bleed phase warnings heatmap">Check sound and layout warnings <span class="m">Setup planner · Check</span></button>
+  <button data-feature="documents" data-terms="stage plot patch equipment pull list">Prepare a stage plot and equipment lists <span class="m">Stage plot</span></button>
+  <button data-feature="guide" data-terms="mic techniques placement instruments 3d">Learn microphone placement <span class="m">Mic techniques</span></button>
+  <button data-feature="processing" data-terms="compressor eq gate limiter deesser effects">Learn about audio processing <span class="m">Processing techniques</span></button>
+  <button data-feature="inventory" data-terms="gear microphones cables interface stands">Edit my inventory <span class="m">Inventory</span></button>
+ </div><p id="featureGuideEmpty" class="m" hidden>No tasks match. Try Search for a specific control.</p>
+ </div></div>
 <div id="optModal" class="modalBg" hidden role="dialog" aria-modal="true" aria-labelledby="optTitle"><div class="mmBox optBox">
  <div class="mmHead"><h2 id="optTitle" style="flex:1">Options</h2><button data-optclose aria-label="Close">✕</button></div>
  <div class="optBody"><nav class="optTree"><input type="search" id="optSearch" placeholder="Search options" aria-label="Search options"><button data-page="general">General</button><button data-page="field">Setup planner › Field</button><button data-page="sound">Setup planner › Sound</button><button data-page="route">Setup planner › Smart route</button><button data-page="charts">Charts</button></nav>
@@ -151,6 +168,12 @@
  <details id="umDet" style="margin-top:12px"><summary>Add with published specs using an AI prompt</summary><div id="umWrap"></div></details>
  <details id="nmDet" style="margin-top:12px"><summary>Quick entry</summary><p class="m">Enter a model and quantity to add to the plan's shopping list.</p><div id="nmWrap"></div></details>
 </div></div>
+<div id="micRankModal" class="modalBg" hidden role="dialog" aria-modal="true" aria-labelledby="micRankTitle"><div class="mmBox micRankBox">
+ <div class="mmHead"><h2 id="micRankTitle" class="f1">My microphone preferences</h2><button id="micRankClose" aria-label="Close microphone preferences">✕</button></div>
+ <p class="m">Rank owned microphones in each category, most preferred first. Drag rows or use the arrow buttons. Change a microphone's category to group tube and non-tube models together. Your explicitly ordered mics are preferred in Mic Techniques when they match the setup; a manually chosen mic still takes priority. Preferences are personal and do not change specifications.</p>
+ <label>Category <select id="micRankCategory" aria-label="Microphone preference category"></select></label>
+ <div id="micRankList" class="micRankList"></div><p id="micRankStatus" class="m" role="status"></p>
+ </div></div>
 <div id="instrumentModal" class="modalBg" hidden role="dialog" aria-modal="true" aria-labelledby="instrumentTitle"><div class="mmBox instrumentBox"><div class="mmHead"><h2 id="instrumentTitle" class="f1">Instrumentation</h2><button id="instrumentClose" aria-label="Close instrumentation">✕</button></div><div id="instrumentFitWarning" class="warn" role="status" hidden></div><div id="instrumentGrid"></div></div></div>
 <div id="footprintModal" class="modalBg footprintModal" hidden role="dialog" aria-modal="true" aria-labelledby="footprintTitle"><div class="mmBox footprintBox"><div class="mmHead"><h2 id="footprintTitle" class="f1">Player footprint</h2><button id="footprintClose" aria-label="Close footprint editor">✕</button></div><div id="customInstrumentFields" hidden><div class="row"><label>Instrument name <input id="customInstrumentName" maxlength="100" aria-label="Custom instrument name"></label></div><div class="row"><label>Space per player <input id="customInstrumentDensity" type="number" min="4" max="80" value="12" aria-label="Custom instrument square feet per player" class="w56"> sq ft</label></div><div class="row"><label>Sound estimate based on <select id="customInstrumentSound" aria-label="Custom instrument sound reference"></select></label></div><p class="m">The sound model is an approximation based on this reference, not a measurement of the custom instrument. Saved in this browser and synced with your account when signed in.</p></div><p class="m">One player and instrument · 6 ft × 6 ft · each square is 6 in × 6 in. The person outline is approximately 18 in wide × 12 in deep; front is at the top. Shaded squares must connect to the player.</p><div class="footDirection">FRONT ↑</div><div id="footprintGrid" class="footprintGrid" aria-label="Player footprint grid"></div><div id="footprintMessage" class="m" aria-live="polite"></div><div class="row"><button id="footprintDefault">Use instrument default</button><button id="footprintCancel">Cancel</button><button id="footprintSave">Save footprint</button></div></div></div>
 <div id="drawModal" class="modalBg" hidden role="dialog" aria-modal="true" aria-labelledby="drTitle"><div class="mmBox" style="width:min(560px,94vw)">
@@ -176,6 +199,7 @@
   <h4>Scene</h4>
   <div class="row"><label><input type="checkbox" id="tPeople"> People</label><label><input type="checkbox" id="tSpec"> Group spectra</label></div>
   <div class="row"><label><input type="checkbox" id="tSight"> Sightlines to the director</label></div>
+  <div class="row"><label><input type="checkbox" id="kitGrid"> Drum-kit detail grid (6 in)</label></div>
   <div id="sightSum" class="m"></div>
   <h4>Mics</h4>
   <div class="row"><label><input type="checkbox" id="tMics" checked> Mics</label><label><input type="checkbox" id="tPolar"> Pickup patterns</label></div>
@@ -223,6 +247,7 @@
   <h4>Heatmap</h4><button data-act="heatinfo">Heatmap explanations…</button>
   <h4>Sound meters</h4><div class="row"><button id="bMeter">+ Sound meter</button></div><div id="meterList"></div>
   <h4>Spectrum compare</h4><div id="specCmp" class="m">Select a mic to compare what it hears with its own section alone.</div>
+  <div id="kitTools" hidden><h4>Drum-kit checks</h4><p class="m">Approximate capsule-to-snare distances based on the layout, not measured phase. Check them with a tape at the real kit.</p><div id="kitDistances" aria-live="polite"></div><div class="row"><button id="kitGlyn">Set Glyn Johns starting positions</button><button id="kitAux">Add auxiliary percussion</button></div><p id="kitToolStatus" class="m" role="status"></p></div>
  </div>
  <div class="wc" data-win="inspector"><div id="selBody" class="m">Tap a section, mic, meter, snake box or the desk.</div></div>
  <div class="wc" data-win="inventory"><div id="tInv"></div></div>

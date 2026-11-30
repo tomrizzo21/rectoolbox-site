@@ -7,6 +7,7 @@ const RT_DEFAULTS = {
   "planner.workflowVisible": true, // workflow shortcuts can be collapsed independently of docks
   "planner.selectionMode": "cursor", // cursor, hand, box, or freehand
   "planner.customInstruments": [], // reusable personal custom instrument presets
+  "mic.ranking": { groups: {}, categories: {} }, // personal preferences; not team inventory
   "ui.theme": "auto", // colour theme (js/theme.js): "auto" follows the computer's light/dark setting; "dark", "light", "isu"
   "planner.view": null, // planner view toggles and sliders ({ c: checkboxes, v: values, view: "2d" | "3d" }); null = page defaults
 };

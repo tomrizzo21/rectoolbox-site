@@ -29,6 +29,9 @@ function inPlanner(fn) {
     fn();
   };
 }
+function inPlannerValue(fn) {
+  return value => { if (TOOL !== 'planner') switchTool('planner'); fn(value); };
+}
 /* Open the window holding el and point at it. */
 function revealControl(win, el) {
   showWin(win);
@@ -51,6 +54,8 @@ function buildCommands() {
   };
   // Tools on the rail
   for (const [k, x] of Object.entries(TOOLS)) add(x.name, "Tool", () => switchTool(k), { keys: "go to switch " + x.tip + ' ' + (TOOL_GROUPS.find(g => g.keys.includes(k))?.name || ''), tool: k, reveal: () => switchTool(k) });
+  add('Cables', 'Canvas › View', inPlanner(() => $('tCables').click()), {keys:'show hide cable lines desk wires canvas', tool:'planner', state:()=>$('tCables').checked, set:inPlannerValue(value=>{ if($('tCables').checked!==value) $('tCables').click(); }), reveal:inPlanner(()=>revealControl('view',$('tCables')))});
+  add('Feature guide', 'Help', () => $('featureGuideOpen').click(), {keys:'onboarding help find features getting started tasks workflow', reveal:() => $('featureGuideOpen').click()});
   add('Room modes and Schroeder frequency', 'Room helper', () => switchTool('room'), { keys: 'bass resonances room frequency graph chart schroeder transition', tool: 'room', reveal: () => { switchTool('room'); requestAnimationFrame(() => { const chart = document.querySelector('.rmGraph'); if (chart) { chart.focus(); chart.classList.add('flash'); setTimeout(() => chart.classList.remove('flash'), 1500); } }); } });
   document.querySelectorAll("[data-workflow]").forEach(b => add(b.textContent.trim(), "Planner workflow", inPlanner(() => b.click()), { keys: b.title, tool: "planner", reveal: inPlanner(() => { if (document.getElementById("workflowSteps").hidden) document.getElementById("workflowToggle").click(); b.focus(); b.classList.add("flash"); setTimeout(() => b.classList.remove("flash"), 1500); }) }));
   // Menu commands (window items are listed as windows below)
@@ -101,9 +106,11 @@ function buildCommands() {
   add('Measure distance on canvas', 'Canvas', inPlanner(() => window.startPlannerMeasure()), {keys:'measuring tape ruler distance', tool:'planner', reveal:inPlanner(() => window.openPlannerContext())});
   add('Heatmap explanations', 'Canvas › Heatmap', inPlanner(() => openHeatInfo()), {keys:'heat map meaning types explain coverage tone timing direct sound', tool:'planner', reveal:inPlanner(() => window.openPlannerSubmenu('Heatmap'))});
   add('Heatmap in View pane', 'View', inPlanner(() => { showWin('view'); $('heatView').focus(); }), {keys:'heat map type show hide direct tone coverage', tool:'planner', reveal:inPlanner(() => revealControl('view',$('heatView')))});
+  add('Drum-kit overhead distances', 'Sound', inPlanner(() => { showWin('sound'); if($('kitTools').hidden) status('Load a new drum-kit template to see overhead-to-snare distances.'); else $('kitDistances').scrollIntoView({block:'center'}); }), {keys:'drum snare overhead distance tape measure phase glyn johns matched', tool:'planner', reveal:inPlanner(() => { showWin('sound'); if($('kitTools').hidden) status('Load a new drum-kit template to see overhead-to-snare distances.'); else { $('kitDistances').scrollIntoView({block:'center'}); $('kitDistances').classList.add('flash'); setTimeout(()=>$('kitDistances').classList.remove('flash'),1500); } })});
   add('Limit mic database to my inventory', 'Mic database', () => { showWin('micdb'); $('dbOwnedOnly').click(); }, {keys:'owned microphones filter my gear locker stock', tool:'micdb', state:()=>$('dbOwnedOnly').checked, set:value=>{ showWin('micdb'); if($('dbOwnedOnly').checked!==value) $('dbOwnedOnly').click(); }, reveal:()=>revealControl('micdb',$('dbOwnedOnly'))});
   add('Add a microphone', 'Mic database', () => { showWin('micdb'); openAddMic(); }, {keys:'add microphone custom quick entry ai prompt published specs', tool:'micdb', reveal:()=>revealControl('micdb',$('addMicOpen'))});
   add('Microphone retail price', 'Mic database', () => { showWin('micdb'); $('dbQ').focus(); }, {keys:'mic cost price sweetwater retail per microphone', tool:'micdb', reveal:()=>revealControl('micdb',$('dbQ'))});
+  add('My microphone preferences', 'Inventory', () => { switchTool('inventory'); showWin('gear'); document.querySelector('.wc[data-win=gear] [data-tab=mics]').click(); openMicRanking(); }, {keys:'rank reorder favorite preferred mic category tube ldc sdc personal', tool:'inventory', reveal:() => { switchTool('inventory'); showWin('gear'); document.querySelector('.wc[data-win=gear] [data-tab=mics]').click(); revealControl('gear',$('micRankOpen')); }});
   if ($('railAdmin') && !$('railAdmin').hidden) add('Admin dashboard', 'Administration', () => $('railAdmin').click(), {keys:'admin review feedback users submissions', tool:TOOL});
   add('Give feedback', 'Help', () => $('feedbackOpen').click(), {keys:'feedback bug issue report screenshot annotation', tool:TOOL, reveal:()=>{ $('feedbackOpen').focus(); }});
   add('Saved layouts', 'Space', inPlanner(() => window.openPlannerSavedLayouts()), {keys:'restore backup previous snapshot undo scene template', tool:'planner', reveal:inPlanner(() => revealControl('space',$('spaceSavedLayouts')))});
@@ -115,6 +122,7 @@ function buildCommands() {
     const show=()=>{ switchTool('processing'); const picker=$('procType'); if(picker.value!==id) { picker.value=id; picker.dispatchEvent(new Event('change')); } };
     add(label, 'Processing techniques', ()=>{ show(); $('procPreset').focus(); }, {keys, tool:'processing', reveal:()=>{ show(); revealControl('processing',$('procType')); }});
   }
+  add('Mic preamp guide', 'Processing techniques', () => { switchTool('processing'); $('procType').value='preamp'; $('procType').dispatchEvent(new Event('change')); }, {keys:'microphone preamp gain trim headroom phantom power 48v', tool:'processing', reveal:() => { switchTool('processing'); $('procType').value='preamp'; $('procType').dispatchEvent(new Event('change')); revealControl('processing',$('procType')); }});
   for (const [label, id, keys] of [['Section rotation','eR','rotate section angle orientation'],['Independent section rotation','eFreeRotation','lock unlock face director fixed orientation']]) {
     const reveal = inPlanner(() => { if (!sel || sel.t !== 'g') { status('Select a section first.'); return; } showWin('inspector'); draw(true); const el=$(id); if(el) { el.focus(); el.scrollIntoView({block:'nearest'}); el.classList.add('flash'); setTimeout(()=>el.classList.remove('flash'),1500); } });
     add(label, 'Selected section', reveal, {keys, tool:'planner', reveal});

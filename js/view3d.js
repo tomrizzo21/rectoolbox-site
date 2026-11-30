@@ -153,6 +153,14 @@
       scene.add(bx);
     }
     const lm = new THREE.LineBasicMaterial({ color: css("--line2") });
+    const kitSnare=st.groups.find(g=>g.kitPart==='snare'), B=bgDims();
+    if ($('kitGrid').checked && kitSnare && B.type==='stage') {
+      const vmin=Math.max(B.front,kitSnare.v-4), vmax=Math.min(B.front+B.d,kitSnare.v+4), umin=Math.max(0,kitSnare.u-4), umax=Math.min(B.w,kitSnare.u+4);
+      const points=[];
+      for(let n=Math.ceil(vmin*2);n<=Math.floor(vmax*2);n++) points.push(P3(n/2,umin,elevAt(n/2,umin)+.1),P3(n/2,umax,elevAt(n/2,umax)+.1));
+      for(let n=Math.ceil(umin*2);n<=Math.floor(umax*2);n++) points.push(P3(vmin,n/2,elevAt(vmin,n/2)+.1),P3(vmax,n/2,elevAt(vmax,n/2)+.1));
+      if(points.length) scene.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(points),lm));
+    }
     if ((st.bg || {}).type !== "stage" && (st.bg || {}).type !== "grid")
       for (let yd = -5; yd <= 66; yd += 5) {
         const u = yd * 3;
@@ -170,6 +178,25 @@
         const q = toField(G, x * k, y * k);
         return new THREE.Vector2(VMAX - q.v, -q.u);
       });
+      if (G.kitPart) {
+        const ground=elevAt(G.v,G.u), radius=G.kitRadius || .4, top=G.kitHeight || 1.6;
+        const piece=(geometry,color,y,rotation=0)=>{const mesh=new THREE.Mesh(geometry,mat(color,1));mesh.position.copy(P3(G.v,G.u,ground+y));mesh.rotation.z=rotation;mesh.userData.plannerGroup=G.k;scene.add(mesh);};
+        if (G.kitPart==='cymbal' || G.kitPart==='hat') {
+          piece(new THREE.CylinderGeometry(.045,.045,top,8),0x555555,top/2);
+          piece(new THREE.CylinderGeometry(radius,radius,.06,20),0xc6a24b,top);
+        } else if (G.kitPart==='kick') {
+          piece(new THREE.CylinderGeometry(radius,radius,.9,20),0x934642,radius,Math.PI/2);
+        } else if (G.kitPart==='aux') {
+          piece(new THREE.CylinderGeometry(.045,.045,top,8),0x555555,top/2);
+          piece(new THREE.BoxGeometry(.4,.22,.5),0x8b6b3d,top);
+        } else {
+          const depth=G.kitPart==='floor'?.75:.3;
+          piece(new THREE.CylinderGeometry(radius,radius,depth,20),0x934642,top-depth/2);
+          piece(new THREE.CylinderGeometry(radius,radius,.03,20),0xeeeeee,top);
+          if (G.kitPart!=='rack') piece(new THREE.CylinderGeometry(.04,.04,Math.max(.1,top-depth),8),0x555555,(top-depth)/2);
+        }
+        continue;
+      }
       const selected = window.plannerSelection?.has(G.k);
       const shp = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(pts)), mat(selected ? theme.hex('--mic',0x4b3fb0) : K.c, selected ? 0.58 : 0.35));
       shp.rotation.x = -Math.PI / 2;
@@ -216,11 +243,11 @@
         const q = micPos(m);
         const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, m.h, 6), mat(0x444444, 1));
         stand.userData.plannerMic = m.id;
-        stand.position.copy(P3(q.v, q.u, m.h / 2));
+        stand.position.copy(P3(q.v, q.u, elevAt(q.v,q.u)+m.h / 2));
         scene.add(stand);
         const head = new THREE.Mesh(new THREE.SphereGeometry(0.45, 12, 8), mat(theme.hex("--mic", 0x4b3fb0), 1));
         head.userData.plannerMic = m.id;
-        head.position.copy(P3(q.v, q.u, m.h));
+        head.position.copy(P3(q.v, q.u, micZ(m)));
         scene.add(head);
         // Pickup field and aim line (BACKLOG B0, js/pickup3d.js): aimed along the mic's floor angle, tilted down to
         // the players (about 4 ft up) of its section.
@@ -228,8 +255,9 @@
           const a = micAim(m) * DEG,
             t = m.g ? centroid(members(m.g)) : null,
             dist = t ? Math.max(4, Math.hypot(t.v - q.v, t.u - q.u)) : 15,
-            axis = new THREE.Vector3(-Math.cos(a), (4 - m.h) / dist, Math.sin(a)).normalize(),
-            cap = P3(q.v, q.u, m.h),
+            targetHeight = m.g && gOf(m.g) ? groupSoundHeight(gOf(m.g)) + elevAt(t.v,t.u) : 4,
+            axis = new THREE.Vector3(-Math.cos(a), (targetHeight - micZ(m)) / dist, Math.sin(a)).normalize(),
+            cap = P3(q.v, q.u, micZ(m)),
             type = m.pat === "xy" ? "xy" : m.pat || (MODELS[m.model] || {}).pat || "cardioid";
           if ($("s3pick").checked) scene.add(pickupField(THREE, { p: cap, axis, type, dref: 1.5, range: 20, n: 1600, size: 4, accent: theme.hex("--mic", 0x4b3fb0) }));
           if ($("s3aim").checked) scene.add(pickupAim(THREE, cap, axis, Math.min(dist, 30), theme.hex("--mic", 0x4b3fb0)));

@@ -56,7 +56,7 @@ function plotSVG() {
   for (const { G, P } of shapes) {
     const c = P.reduce((a, p) => ({ v: a.v + p.v / P.length, u: a.u + p.u / P.length }), { v: 0, u: 0 });
     g += `<polygon points="${P.map((p) => x(p) + "," + y(p)).join(" ")}" class="spSec"/>`;
-    g += `<text x="${x(c)}" y="${y(c)}" class="spLbl">${esc(G.l)}</text><text x="${x(c)}" y="${+y(c) + 12}" class="spSub">${G.n} players</text>`;
+    g += `<text x="${x(c)}" y="${y(c)}" class="spLbl">${esc(G.l)}</text>${G.kitPart ? '' : `<text x="${x(c)}" y="${+y(c) + 12}" class="spSub">${G.n} players</text>`}`;
   }
   for (const b of boxes) g += `<rect x="${+x(b) - 9}" y="${+y(b) - 6}" width="18" height="12" class="spBox"/><text x="${x(b)}" y="${+y(b) + 18}" class="spSub">${esc(b.name)}</text>`;
   g += `<rect x="${+x(st.desk) - 16}" y="${+y(st.desk) - 8}" width="32" height="16" class="spDesk"/><text x="${x(st.desk)}" y="${+y(st.desk) + 4}" class="spDeskT">Desk</text>`;
@@ -102,7 +102,7 @@ function renderStagePlot() {
     const slot = inputSlot(t);
     rows += `<tr><td>${t ?? "–"}</td><td><b>${slotTxt(t)}</b>${slot ? `<br><span class="m">${esc(slot.name)}${MODELS[m.model].pre === "D8" ? ", pad on" : ""}</span>` : ""}</td><td>${t ?? "–"}<br><span class="m">${esc(dawTrackName(m, i))}</span></td><td>${esc(sourceName(m))}</td><td>${esc(m.model)}${stereo}</td><td>${esc(m.pat)}</td><td>${esc(standClass(m.h))}, ${m.h} ft</td><td>${r.t === "desk" ? "Desk" : esc(st.boxes[r.t].name)}</td><td>${cabTxt(r.cabs[i])}</td></tr>`;
   }
-  sheet.innerHTML = `<header><h2>${esc(title)}</h2><span class="m">${esc(when)}${when ? " · " : ""}${st.mics.length} mics · ${inputRows().length} inputs · ${st.groups.reduce((a, G) => a + G.n, 0)} players</span></header>
+  sheet.innerHTML = `<header><h2>${esc(title)}</h2><span class="m">${esc(when)}${when ? " · " : ""}${st.mics.length} mics · ${inputRows().length} inputs · ${st.groups.reduce((a, G) => a + groupPlayerCount(G), 0)} players</span></header>
    ${plotSVG()}
    <p class="m">Circles are mics, numbered by input channel. Same orientation as the Setup planner's 2D view.</p>
    <h3>Input list</h3>

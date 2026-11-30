@@ -230,7 +230,7 @@ function openRoom() {
   $("rmL").value = roomSpaceType ? B.d : L;
   $("rmW").value = roomSpaceType ? B.w : W;
   $("rmH").value = spaceRoom?.height || H;
-  $("rmPeople").value = useSpace ? st.groups.reduce((sum, g) => sum + (Number(g.n) || 0), 0) : (setting("room.people") || 0);
+  $("rmPeople").value = useSpace ? st.groups.reduce((sum, g) => sum + groupPlayerCount(g), 0) : (setting("room.people") || 0);
   const surfaces = spaceRoom?.surfaces || saved;
   if (surfaces) for (const [k] of ROOM_SIDES) $("rm_" + k).value = ROOM_MATERIALS[surfaces[k]] ? surfaces[k] : "drywall";
   else applyRoomPreset(ROOM_PRESETS[old] ? old : "band");

@@ -1789,6 +1789,14 @@ kbd {
 }
 
 /* Room helper (js/room.js) */
+.featureGuideBox { width:min(720px, 94vw); max-height:85vh; overflow:auto; }
+.featureGuideTasks { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:6px; margin-top:10px; }
+.featureGuideTasks button { display:flex; flex-direction:column; align-items:flex-start; gap:3px; text-align:left; white-space:normal; }
+.micRankBox { width:min(760px,94vw); max-height:85vh; overflow:auto; }
+.micRankList { display:flex; flex-direction:column; gap:5px; margin-top:10px; }
+.micRankRow { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:6px; border:1px solid var(--rule); border-radius:4px; background:var(--field); }
+.micRankHandle { cursor:grab; color:var(--mute); }
+.micRankName { flex:1 1 180px; font-weight:600; }
 .rmGraph { display:block; max-width:none; width:100%; height:150px; touch-action:pan-y; cursor:crosshair; }
 .rmGraph:focus-visible { outline:2px solid var(--mic); outline-offset:2px; }
 .rmReadout { min-height:1.4em; }

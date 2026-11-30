@@ -1823,11 +1823,17 @@
     if (source().fixed) return s[1];
     const r=role(s), need=paired(t,s) ? t[2].filter(x=>role(x)===r).length : 1;
     let available=Object.keys(MODELS).filter(k=>guideStock(k)>=need && guideFit(k,s,t).ok);
-    if (available.includes(s[1])) return s[1];
+      const defaultAvailable=available.includes(s[1]);
     if (r==='vocal') {
       const vocal=available.filter(k=>/vocal|voice|speech/i.test((dbFor(k)||{}).u||'') || /LDC/i.test(MODELS[k].type||''));
       if(vocal.length) available=vocal;
     }
+      // Personal ranking is applied only to owned, compatible mics explicitly ordered by the user.
+      // It never replaces a manual pick or the guide's fixed choices, and does not relax technique requirements.
+      const prefs=micRanking(), ranked=available.filter(k => (MODELS[k]?.n || 0) >= need && Array.isArray(prefs.groups[micRankCategory(k,prefs)]) && prefs.groups[micRankCategory(k,prefs)].includes(k));
+      ranked.sort((a,b) => prefs.groups[micRankCategory(a,prefs)].indexOf(a)-prefs.groups[micRankCategory(b,prefs)].indexOf(b) || Number(b===s[1])-Number(a===s[1]) || a.localeCompare(b));
+      if (ranked.length) return ranked[0];
+      if (defaultAvailable) return s[1];
     return available.sort((a,b)=>a.localeCompare(b))[0] || s[1];
   }
   function guideChoices(t) {
@@ -2823,6 +2829,7 @@ ${acc ? `<h2>Accessories</h2><ul>${acc}</ul>` : ""}${(() => {
   $("mgInstrument").onchange = tech;
   window.addEventListener("rt:themechange", () => R && build()); // accents and background follow the theme
   window.addEventListener("rt:inventorychange", () => { slots(); if (R) build(); }); // the mic list and "free N" follow the locker
+    window.addEventListener("rt:micrankingchange", () => { slots(); if (R) build(); });
   $("mgTechnique").onchange = () => {
     pick = {};
     slots();

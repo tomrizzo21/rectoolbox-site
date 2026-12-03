@@ -63,7 +63,7 @@ const catalogUI = (() => {
       name: (r) => `${r.item.b} ${r.item.m}`,
       summary: (x) => {
         const m = parseMic(JSON.stringify(x.data)).row;
-        return m ? `${e(m.t)} · ${e(m.p)}${m.s != null ? ` · ${m.s} mV/Pa` : ""}${m.x != null ? ` · max ${m.x} dB` : ""}${m.n != null ? ` · ${m.n} dBA noise` : ""}${link(m.src && m.src[0])}` : null;
+        return m ? `${e(m.t)} · ${e(m.p)}${m.s != null ? ` · ${m.s} mV/Pa` : ""}${m.x != null ? ` · max ${m.x} dB` : ""}${m.n != null ? ` · ${m.n} dBA noise` : ""}${link(m.src && m.src[0])}${m.fr ? `<details><summary>Review frequency response (${e(m.frPat)})</summary>${frSVG(m.fr)}<p>${e(m.frNote || '')}${link(m.frSrc[0])}</p></details>` : ''}` : null;
       },
       have: (x) => MICDB.some((r) => key(r.b, r.m) === key(x.brand, x.model)),
       redraw: () => {

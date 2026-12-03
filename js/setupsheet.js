@@ -38,7 +38,12 @@ function ssIfaceMap() {
 function ssTruck() {
   const have = stockAvail(),
     cab = LENS.filter((L) => have[L] || res.used[L])
-      .map((L) => `<tr><td>${L} ft</td><td>${res.used[L] || 0}</td><td>${have[L] || 0}</td><td>${(res.used[L] || 0) > (have[L] || 0) ? '<b class="warn">short</b>' : res.used[L] ? Math.max(2, Math.ceil(res.used[L] * 0.15)) + " spare" : "–"}</td></tr>`)
+      .map((L) => {
+        const used=res.used[L] || 0, stock=have[L] || 0;
+        const spare=used ? Math.min(stock-used, Math.max(2,Math.ceil(used*0.15))) : 0;
+        const bring=used>stock ? '<b class="warn">short</b>' : used ? (spare ? `${spare} spare` : 'no spare in stock') : '–';
+        return `<tr><td>${L} ft</td><td>${used}</td><td>${stock}</td><td>${bring}</td></tr>`;
+      })
       .join("");
   return `${pullList()}
    <h4>XLR: needed vs stock</h4><table class="spTable"><thead><tr><th>Length</th><th>Needed</th><th>In stock</th><th>Bring</th></tr></thead><tbody>${cab}</tbody></table>
@@ -51,6 +56,7 @@ function ssSteps() {
   const n = st.mics.length,
     boxes = Object.values(st.boxes).filter((b) => b && b.on).length;
   return [
+    ...(stagePlotWarnings().length ? ["Before setup, resolve the shortages and unassigned inputs listed in Check before setup on the stage plot."] : []),
     "Before the band arrives: tape the desk spot, then measure and spike every mark in the table below from the desk.",
     "Set the desk table, power, laptop and interfaces; patch the interfaces in order (interface map).",
     boxes ? `Lay the ${boxes} snake box${boxes > 1 ? "es" : ""} on their marks and run the trunks to the desk.` : "No snake boxes: every mic runs straight to the desk.",

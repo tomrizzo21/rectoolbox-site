@@ -155,6 +155,18 @@ const files = (() => {
       : `<p class="m">No layouts saved in this browser.</p>`);
     body.innerHTML = html;
   }
+  async function recentList() {
+    open('Recent projects');
+    const body = $('fileBody');
+    body.innerHTML = '<p class="m">Loading…</p>';
+    let rows = [];
+    try {
+      if (signedIn()) rows = (await accountList()).map(r => ({ id:r.id, name:r.name, date:r.updated_at, where:'account' }));
+      rows.push(...layoutSnapshots().map(s => ({ id:s.id, name:s.name, date:s.updatedAt || s.createdAt, where:'browser' })));
+      rows.sort((a,b) => String(b.date || '').localeCompare(String(a.date || '')));
+      body.innerHTML = rows.length ? `<p class="m">Recently saved, newest first. Choose a project to open.</p><table class="fileList">${rows.slice(0, 8).map(r => `<tr ${r.where === 'account' ? 'data-id' : 'data-snap'}="${esc(r.id)}"><td><b>${esc(r.name)}</b><br><span class="m">${r.where === 'account' ? 'Account' : 'Browser'} · ${when(r.date)}</span></td><td><button data-file="${r.where === 'account' ? 'openAccount' : 'openBrowser'}">Open</button></td></tr>`).join('')}</table>` : '<p class="m">No saved projects yet.</p>';
+    } catch (e) { body.innerHTML = `<p class="warn">Couldn't load recent projects: ${esc(e.message)}</p>`; }
+  }
   /* If the current layout has unsaved changes, ask first. Resolves true to go ahead. */
   function okToLeave() {
     if (!dirty()) return Promise.resolve(true);
@@ -215,51 +227,56 @@ const files = (() => {
     await save(name, { asNew: true });
     if (start === "template") $("templateGalleryFile").click();
   }
-  async function copyStageList() {
-    open("Copy stage from another project");
+  let copyType = "stage";
+  const sceneName = t => ({stage:"stage", field:"field", grid:"floor grid"})[t];
+  async function copyStageList(type = copyType) {
+    copyType = type;
+    open("Copy scene from another project");
     const body = $("fileBody");
     body.innerHTML = `<p class="m">Loading…</p>`;
-    let html = `<p class="m">Brings that project's stage (sections, mics, risers, boxes, desk, stage size) into this one. Your field and floor-grid scenes are not touched; the current layout is saved to this browser's library first.</p>`;
+    let html = `<div class="row"><label>Scene to copy <select id="copySceneType" aria-label="Scene to copy"><option value="stage" ${type === "stage" ? "selected" : ""}>Stage</option><option value="field" ${type === "field" ? "selected" : ""}>Field</option><option value="grid" ${type === "grid" ? "selected" : ""}>Floor grid</option></select></label></div><p class="m">Copy the selected scene into this project. Other scenes stay unchanged. A restore point is saved in this browser first.</p>`;
     if (signedIn()) {
       try {
         const rows = await accountList();
-        html += `<h4>In your account</h4>` + (rows.length ? `<table class="fileList">${rows.map((r) => `<tr data-id="${esc(r.id)}"><td><b>${esc(r.name)}</b><br><span class="m">${when(r.updated_at)}</span></td><td class="fileBtns"><button data-file="stageAccount">Copy stage</button></td></tr>`).join("")}</table>` : `<p class="m">Nothing saved to your account yet.</p>`);
+        html += `<h4>In your account</h4>` + (rows.length ? `<table class="fileList">${rows.map((r) => `<tr data-id="${esc(r.id)}"><td><b>${esc(r.name)}</b><br><span class="m">${when(r.updated_at)}</span></td><td class="fileBtns"><button data-file="stageAccount">Copy ${sceneName(type)}</button></td></tr>`).join("")}</table>` : `<p class="m">Nothing saved to your account yet.</p>`);
       } catch (e) {
         html += `<p class="warn">Couldn't load your layouts: ${esc(e.message)}</p>`;
       }
     }
     let snaps = [];
     try { snaps = layoutSnapshots(); } catch (e) { /* unreadable library shown as empty */ }
-    const staged = snaps.filter((x) => stageOf(x.state));
-    html += `<h4>In this browser</h4>` + (staged.length ? `<table class="fileList">${staged.slice().reverse().map((x) => `<tr data-snap="${esc(x.id)}"><td><b>${esc(x.name)}</b><br><span class="m">${when(x.updatedAt || x.createdAt)}</span></td><td class="fileBtns"><button data-file="stageBrowser">Copy stage</button></td></tr>`).join("")}</table>` : `<p class="m">No layouts in this browser have a stage.</p>`);
+    const staged = snaps.filter((x) => sceneOf(x.state, type));
+    html += `<h4>In this browser</h4>` + (staged.length ? `<table class="fileList">${staged.slice().reverse().map((x) => `<tr data-snap="${esc(x.id)}"><td><b>${esc(x.name)}</b><br><span class="m">${when(x.updatedAt || x.createdAt)}</span></td><td class="fileBtns"><button data-file="stageBrowser">Copy ${sceneName(type)}</button></td></tr>`).join("")}</table>` : `<p class="m">No layouts in this browser have that scene.</p>`);
     body.innerHTML = html;
   }
-  /* The stage scene of a saved layout: the top level when it was saved on the stage, else scenes.stage. */
-  function stageOf(data) {
+  /* Older layouts without a background are field scenes. */
+  function sceneOf(data, type) {
     if (!data) return null;
-    const sc = data.bg && data.bg.type === "stage" ? data : data.scenes && data.scenes.stage;
+    const sc = (data.bg?.type || 'field') === type ? data : data.scenes && data.scenes[type];
     if (!sc || !Array.isArray(sc.groups) || !(sc.groups.length || (sc.mics || []).length || (sc.risers || []).length)) return null;
     const scene = {};
     for (const k of SCENE_KEYS) if (sc[k] !== undefined) scene[k] = clone(sc[k]);
-    return { scene, size: data.bgs && data.bgs.stage, rot: data.rots && data.rots.stage };
+    return { scene, size: data.bgs && data.bgs[type], rot: data.rots && data.rots[type] };
   }
+  const stageOf = data => sceneOf(data, "stage");
   function putStage(x, from) {
-    saveLayoutSnapshot(`Before copying the stage from “${from}”`);
+    const type = copyType, name = sceneName(type);
+    saveLayoutSnapshot(`Before copying the ${name} from “${from}”`);
     undoStack.push(JSON.stringify(st));
     redoStack = [];
     const s = clone(st),
-      onStage = s.bg && s.bg.type === "stage";
+      onStage = s.bg && s.bg.type === type;
     if (onStage) Object.assign(s, x.scene);
-    else (s.scenes = s.scenes || {}).stage = x.scene;
-    if (x.size) (s.bgs = s.bgs || {}).stage = clone(x.size);
-    if (x.rot !== undefined) (s.rots = s.rots || {}).stage = x.rot;
+    else (s.scenes = s.scenes || {})[type] = x.scene;
+    if (x.size) (s.bgs = s.bgs || {})[type] = clone(x.size);
+    if (x.rot !== undefined) (s.rots = s.rots || {})[type] = x.rot;
     applyLayout(JSON.stringify(s));
-    if (!onStage) switchBg("stage");
+    if (!onStage) switchBg(type);
     window.save();
     zoomFit();
     draw();
     close();
-    status(`Copied the stage from “${from}”. Undo (Ctrl+Z) puts the old stage back.`);
+    status(`Copied the ${name} from “${from}”. Undo (Ctrl+Z) restores the prior scene.`);
   }
 
   const actions = {
@@ -267,14 +284,14 @@ const files = (() => {
     stageAccount: async (row) => {
       const r = await (await cl()).from("layouts").select("name,data").eq("id", row.dataset.id).single();
       if (r.error) return say("Couldn't open it: " + r.error.message);
-      const x = stageOf(r.data.data);
-      if (!x) return say(`“${r.data.name}” has no stage.`);
+      const x = sceneOf(r.data.data, copyType);
+      if (!x) return say(`“${r.data.name}” has no ${sceneName(copyType)}.`);
       putStage(x, r.data.name);
     },
     stageBrowser: (row) => {
       const snap = layoutSnapshots().find((y) => y.id === row.dataset.snap),
-        x = snap && stageOf(snap.state);
-      if (!x) return say("That layout has no stage.");
+        x = snap && sceneOf(snap.state, copyType);
+      if (!x) return say("That layout has no selected scene.");
       putStage(x, snap.name);
     },
     doSaveAs: () => {
@@ -339,6 +356,7 @@ const files = (() => {
       if (b && actions[b.dataset.file]) Promise.resolve(actions[b.dataset.file](b.closest("tr"))).catch((err) => say(err.message || String(err)));
     });
     box().addEventListener("change", async (e) => {
+      if (e.target.id === "copySceneType") { await copyStageList(e.target.value); return; }
       const sel = e.target.closest("[data-fileshare]");
       if (!sel) return;
       const row = sel.closest("tr"),
@@ -356,6 +374,7 @@ const files = (() => {
     });
     $("fileNewProject").addEventListener("click", () => { if (TOOL !== "planner") switchTool("planner"); newProject(); });
     $("fileCopyStage").addEventListener("click", () => { if (TOOL !== "planner") switchTool("planner"); copyStageList(); });
+    $("fileRecent").addEventListener("click", recentList);
     document.addEventListener("keydown", (e) => {
       if ((e.ctrlKey || e.metaKey) && e.altKey && !e.shiftKey && e.key.toLowerCase() === "n") {
         e.preventDefault();

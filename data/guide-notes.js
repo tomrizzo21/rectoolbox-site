@@ -34,6 +34,8 @@ const GUIDE_REFS = {
   dvinfoCar: ["DVinfo: Recommend a mic for recording exhaust and engine sounds (forum)", "https://www.dvinfo.net/forum/all-things-audio/509143-recommend-amic-recording-exhaust-engine-sounds.html"],
   fluids: ["Designing Sound: Recording fluids, foley magic", "https://designingsound.org/2018/08/14/recording-fluids-foley-magic/"],
   boombox: ["Boom Box Post: Top 4 tips for recording water sound effects", "https://boombox-post.squarespace.com/blog/2016/11/4/top-4-tips-for-recording-water-sound-effects"],
+  rodeWind: ["RØDE: Reducing wind noise outdoors", "https://rode.com/en-ro/about/news-info/audio-for-film-101-ways-to-reduce-wind-noise-when-recording-outside"],
+  rodeAmbience: ["RØDE: Recording ambience", "https://rode.com/en-gb/about/news-info/three-easy-to-follow-tips-for-utilising-ambience-tracks"],
   crowd: ["Pro Sound Web: 3 techniques for miking an audience", "https://www.prosoundweb.com/3-techniques-for-miking-an-audience/"],
   crowd2: ["Pro Sound Web: In the studio, tips for recording an audience", "https://www.prosoundweb.com/in-the-studio-tips-for-recording-an-audience/"],
   impacts: ["Violet Design: How to make impact sounds", "https://violetrecording.com/how-to-make-impact-sounds/"],
@@ -60,6 +62,18 @@ const FIX = (when, kind, set, why) => ({ kind, set, why, when }),
   LPF = (when, f, why) => FIX(when, "EQ low-pass", [["Frequency", f], ["Slope", "12 dB/oct"]], why),
   HP = (f, why) => ({ kind: "EQ: high-pass", set: [["Frequency", f], ["Slope", "12–18 dB/oct"]], why });
 const GUIDE_NOTES = {
+  "Paper crumpling (foley)": {
+    source: ["Different paper weights and movements produce different textures and sharp peaks. Record several performances and leave headroom for sudden transients.", "The illustration is a starting position; change distance to balance detail and room sound."],
+    acc: [{ item: "Shock mount", level: "suggested", cond: true, why: "Reduces stand vibration on quiet takes." }],
+    proc: { rec: [FIX("low rumble masks the paper", "EQ: high-pass", [["Frequency", "40–80 Hz"], ["Slope", "12 dB/oct"]], "Compare against the original to retain useful low detail.")], live: [] },
+    refs: [GUIDE_REFS.krotos, GUIDE_REFS.violet],
+  },
+  "Fabric rustling (foley)": {
+    source: ["Fabric texture depends on the material and how it moves. Record several performances and perspectives; keep clothing and the stand from touching the microphone.", "A quiet room helps preserve soft detail; leave headroom for sudden movements."],
+    acc: [{ item: "Shock mount", level: "suggested", cond: true, why: "Helps reduce stand vibration during quiet takes." }],
+    proc: { rec: [FIX("low rumble masks the fabric", "EQ: high-pass", [["Frequency", "40–80 Hz"], ["Slope", "12 dB/oct"]], "Compare against the original so useful low detail remains.")], live: [] },
+    refs: [GUIDE_REFS.krotos, GUIDE_REFS.violet],
+  },
   Vocalist: {
     source: [
       "The voice comes from the mouth, with breath and plosive bursts (p, b) firing straight forward from it.",
@@ -608,6 +622,30 @@ const GUIDE_NOTES = {
       live: [],
     },
     refs: [GUIDE_REFS.mcv, GUIDE_REFS.dvinfoCar],
+  },
+  "Wind through leaves": {
+    source: ["Leaves, branches and surrounding terrain contribute different textures. A close perspective emphasizes individual movement; a stereo recording includes the wider environment.", "Wind hitting the microphone can overwhelm the desired sound. Use a sheltered position and appropriate wind protection, while keeping the equipment dry.", "The 3D scene is an illustration rather than a prescribed recording distance."],
+    acc: [{item:"Foam windscreen",level:"suggested",why:"Helps in light wind; stronger conditions usually need a compatible furry windshield or blimp."}],
+    proc: {rec: [GP.hpf("40–80 Hz", "Use only when wind or handling rumble obscures the recording; compare with the unfiltered ambience."),FIX("steady unwanted noise obscures quiet leaves","Noise reduction",[["Amount","start gently, 2–4 dB"]],"Strong reduction can erase the detailed leaf texture.")],live:[]},
+    refs: [GUIDE_REFS.rodeWind, GUIDE_REFS.rodeAmbience],
+  },
+  "Electric fan / motor": {
+    source: ["The motor hum, mechanical vibration, and airflow are distinct sounds; moving around the housing changes their balance.", "Keep the microphone, stand and cables outside guards and away from moving parts and airflow. Switch off the machine before repositioning equipment.", "Use a room mic for perspective and compare both mics together for phase differences."],
+    acc: [{item:"Foam windscreen",level:"suggested",why:"Reduces mild air movement; keep the mic out of the direct airflow."},{item:"Shock mount",level:"suggested",why:"Reduces stand and floor vibration where compatible.",cond:true}],
+    proc: {rec: [GP.hpf("40–80 Hz", "Use only if unrelated low rumble obscures the sound; a motor's low frequencies may be important."),FIX("unwanted background hiss is audible","Noise reduction",[["Amount","start gently, 2–4 dB"]],"Compare with the original; preserve the machine's texture.")],live:[]},
+    refs: [GUIDE_REFS.rodeWind, GUIDE_REFS.rodeAmbience],
+  },
+  "Birdsong outdoors": {
+    source: ["Birds can move or call from several directions. A directional mic can isolate a call; stereo captures more of the surrounding habitat.", "The 3D scene is illustrative: choose distance in the field and avoid disturbing wildlife or nesting areas.", "Wind protection helps in moving air, but it is not waterproof. Keep microphones and connections dry."],
+    acc: [{item:"Foam windscreen",level:"suggested",why:"Reduces light wind noise; use a suitable furry windshield in stronger wind and keep it dry."}],
+    proc: {rec: [GP.hpf("40–80 Hz", "Use only for unwanted low-frequency rumble; preserve the habitat's natural ambience."), FIX("constant hiss obscures quiet calls", "Noise reduction", [["Amount", "start gently, 2–4 dB"]], "Compare against the original; heavy reduction can remove fine detail.")], live:[]},
+    refs: [GUIDE_REFS.rodeWind, GUIDE_REFS.rodeAmbience],
+  },
+  "Rain on a surface": {
+    source: ["Rain sounds different on metal, leaves, pavement and roofs; the surface and room or outdoor perspective shape the recording.", "A sheltered close mic captures detail; a protected stereo pair captures the wider ambience. The diagram is an illustrative surface, not a measurement.", "Foam or furry wind protection is not waterproof. Keep microphones, cables and electrical connections dry, and avoid recording outdoors during lightning."],
+    acc: [{item:"Foam windscreen",level:"suggested",why:"Reduces light wind noise; use a suitable furry windshield in stronger wind and keep it dry."}],
+    proc: {rec: [GP.hpf("40–80 Hz", "Use only if wind or handling rumble obscures the recording; listen for loss of low ambience."), FIX("steady unwanted hiss is distracting", "Noise reduction", [["Amount", "start gently, 2–4 dB"]], "Compare with the original; aggressive reduction can remove rain texture.")],live:[]},
+    refs: [GUIDE_REFS.rodeWind, GUIDE_REFS.rodeAmbience],
   },
   "Water pouring": {
     source: [

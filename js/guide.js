@@ -519,6 +519,81 @@
         ],
       },
       {
+        n: "Wind through leaves",
+        k: "windLeaves",
+        tags: "effects sound effects nature weather wind leaves trees foliage ambience",
+        post: "standing",
+        t: [
+          T("Leaf detail", "From a sheltered position, aim toward moving leaves; keep the mic out of direct wind. The scene is illustrative.",
+            P("Detail mic", "Rode NT1", [-1.5, 4.5, -3], [0, 5, -6], "3–5 ft", "Cardioid; use suitable wind protection and keep the microphone dry.")),
+          T("Stereo ambience", "Use a protected stereo pair for the surrounding trees and outdoor space.",
+            P("Ambient pair", "Rode NT4 (XY stereo)", [-2, 4.5, -2], [0, 5, -6], "5–8 ft", "XY stereo; position in shelter and use wind protection.")),
+        ],
+      },
+      {
+        n: "Electric fan / motor",
+        k: "fan",
+        tags: "effects sound effects machinery machine motor fan ventilation foley",
+        post: "standing",
+        t: [
+          T("Motor detail", "Aim at the housing from outside the fan's guard and airflow; the diagram is illustrative.",
+            P("Motor mic", "Shure SM57", [-1.4, 3.2, -3.4], [0, 2.7, -1.5], "2–4 ft", "Cardioid dynamic; keep cables clear of moving parts.")),
+          T("Detail + room", "Record the motor and its room separately; keep the room microphone clear of moving air.",
+            P("Motor mic", "Shure SM57", [-1.4, 3.2, -3.4], [0, 2.7, -1.5], "2–4 ft", "Cardioid; out of the airflow."),
+            P("Room mic", "Rode NT1", [2, 4.5, -7], [0, 2.7, -1.5], "5–8 ft", "Cardioid; captures the machine in its room.")),
+        ],
+      },
+      {
+        n: "Birdsong outdoors",
+        k: "bird",
+        tags: "effects sound effects wildlife animals bird birdsong nature outdoors ambience",
+        post: "standing",
+        t: [
+          T("Focused bird", "From a respectful distance, point a directional microphone toward the bird; this diagram is illustrative, not a fixed distance to wildlife.",
+            P("Bird mic", "Shure SM57", [-1.2, 4.5, -3.5], [0, 5.1, -7], "4–6 ft", "Cardioid starting example; use a more directional field mic if available, with wind protection.")),
+          T("Stereo habitat", "Capture a wider natural scene from a sheltered location with a stereo pair.",
+            P("Ambient pair", "Rode NT4 (XY stereo)", [-2, 4.5, -2], [0, 5.1, -7], "5–8 ft", "XY stereo; protect against wind and keep equipment dry.")),
+        ],
+      },
+      {
+        n: "Paper crumpling (foley)",
+        k: "paper",
+        tags: "effects sound effects foley paper crumple rustle",
+        post: "standing",
+        t: [
+          T("Close detail", "Crumple paper over a quiet surface. Try different paper and distances to control sharp transients.",
+            P("Detail mic", "Rode NT1", [-1.4, 3.4, -2.4], [0, 2.5, -1.5], "1–2 ft", "Cardioid; leave headroom for sudden peaks.")),
+          T("Detail + room", "Capture a close perspective and a room perspective separately; compare before combining them.",
+            P("Detail mic", "Rode NT1", [-1.4, 3.4, -2.4], [0, 2.5, -1.5], "1–2 ft", "Cardioid; aimed at the paper."),
+            P("Room mic", "AKG C414 XLII", [2, 4.5, -6], [0, 2.5, -1.5], "5–8 ft", "Cardioid; captures the surrounding room.")),
+        ],
+      },
+      {
+        n: "Fabric rustling (foley)",
+        k: "fabric",
+        tags: "effects sound effects foley cloth clothing fabric rustle",
+        post: "standing",
+        t: [
+          T("Close detail", "Move the fabric naturally on a quiet surface. Aim at the moving material and experiment with distance.",
+            P("Detail mic", "Rode NT1", [-1.4, 3.4, -2.4], [0, 2.5, -1.5], "1–2 ft", "Cardioid; keep the stand and cable clear of the fabric.")),
+          T("Detail + room", "Capture the cloth close up and a separate room perspective; compare the two recordings before combining them.",
+            P("Detail mic", "Rode NT1", [-1.4, 3.4, -2.4], [0, 2.5, -1.5], "1–2 ft", "Cardioid; aimed at the moving fabric."),
+            P("Room mic", "AKG C414 XLII", [2, 4.5, -6], [0, 2.5, -1.5], "5–8 ft", "Cardioid; captures the surrounding room.")),
+        ],
+      },
+      {
+        n: "Rain on a surface",
+        k: "rain",
+        tags: "effects sound effects foley weather rain rainfall ambience metal roof",
+        post: "standing",
+        t: [
+          T("Sheltered detail", "Aim from a dry sheltered position toward rain striking a surface; the diagram is illustrative. Keep the microphone and connections dry.",
+            P("Detail mic", "Rode NT1", [-2, 3.8, -2.5], [0, 2.2, -1.5], "2–4 ft", "Cardioid; sheltered and aimed at the rain-struck surface.")),
+          T("Stereo ambience", "Use a protected stereo pair for the wider scene. Avoid placing it where water drips onto its windscreen.",
+            P("Ambient pair", "Rode NT4 (XY stereo)", [-2, 4, -6], [0, 2.2, -1.5], "5–8 ft", "XY stereo; wind protection and dry shelter.")),
+        ],
+      },
+      {
         n: "Water pouring",
         k: "water",
         tags: "effects sound effects foley water pour splash",
@@ -1475,7 +1550,13 @@
     legacyInstrument = instrument;
   /* Do not show the old procedural figure while the embedded performer is loading. build() reruns as soon as the GLB is ready. */
   player = (post, k) => modelPlayer(post, k);
-  instrument = (k, post) => modelInstrument(k, post) || legacyInstrument(k, post);
+  instrument = (k, post) => {
+    const first = sc.children.length;
+    const result = modelInstrument(k, post) || legacyInstrument(k, post);
+    // Tag the geometry so automated checks can compare the rendered model and source marker.
+    sc.children.slice(first).forEach(part => { part.userData.guideInstrumentPart = k; });
+    return result;
+  };
   function isDark() {
     return getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() === "#151513";
   }
@@ -1529,7 +1610,9 @@
      middle, so it reads differently from the dashed aim line. */
   function distanceMark(p, q) {
     const c = theme.hex("--mic");
-    sc.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([p, q]), new THREE.LineBasicMaterial({ color: c })));
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([p, q]), new THREE.LineBasicMaterial({ color: c }));
+    line.userData.guideDistanceLine = true;
+    sc.add(line);
     const ft = p.distanceTo(q),
       txt = ft < 2 ? Math.round(ft * 12) + " in" : ft.toFixed(1) + " ft",
       cvs = document.createElement("canvas");
@@ -1705,6 +1788,27 @@
         }),
       );
       add(new THREE.CylinderGeometry(0.2, 0.2, 0.6, 12), 0x9aa0a8, V(0.9, 0.9, -5.2)).rotation.x = Math.PI / 2; // tailpipe
+    } else if (k === "windLeaves") {
+      seg(V(0,0,-6),V(0,5,-6),0x765439,0.12);
+      [-1,0,1].forEach(x=>add(new THREE.SphereGeometry(0.65,12,8),0x4b8b4f,V(x,5+(x===0?0.45:0),-6)));
+    } else if (k === "fan") {
+      add(new THREE.CylinderGeometry(0.7,0.7,0.3,24),0x59616a,V(0,2.7,-1.5)).rotation.x=Math.PI/2;
+      add(new THREE.CircleGeometry(0.6,24),0x9aa4ad,V(0,2.7,-1.68));
+      seg(V(0,2.5,-1.5),V(0,0.2,-1.5),0x59616a,0.05);
+    } else if (k === "bird") {
+      seg(V(-0.5,0,-7), V(-0.5,5,-7), 0x6d5138, 0.11);
+      seg(V(-1.4,5,-7), V(1.0,5,-7), 0x6d5138, 0.06);
+      const body=add(new THREE.SphereGeometry(0.25,12,8),0x8c7864,V(0,5.16,-7)); body.scale.set(1.4,1,0.8);
+      add(new THREE.SphereGeometry(0.14,10,8),0x8c7864,V(0.32,5.25,-7));
+    } else if (k === "fabric" || k === "paper") {
+      add(new THREE.BoxGeometry(3, 0.12, 2), 0x806346, V(0, 2.1, -1.5));
+      add(new THREE.BoxGeometry(1.8, 0.18, 1.1), k === "paper" ? 0xe6dfc7 : 0x7792a3, V(0, 2.3, -1.5));
+    } else if (k === "rain") {
+      add(new THREE.BoxGeometry(3, 0.12, 2), 0x777f86, V(0, 2.2, -1.5));
+      for (let x=-1.2; x<=1.2; x+=0.4) for (let z=-2.3; z<=-0.7; z+=0.4) {
+        const y=2.8+((Math.round((x+z)*10)%4+4)%4)*0.35;
+        line(V(x,y,z),V(x-0.08,y-0.35,z),0x79a9d6);
+      }
     } else if (k === "water") {
       add(new THREE.BoxGeometry(2.4, 0.15, 1.4), 0xb0864f, V(0, 2.0, -1.5));
       [-1, 1].forEach((x) => [-1, 1].forEach((z) => seg(V(x * 1.1, 2.0, -1.5 + z * 0.6), V(x * 1.1, 0.02, -1.5 + z * 0.6), 0xb0864f, 0.05)));
@@ -1935,7 +2039,8 @@
   function sourceHeat(k, post) {
     if (!$("mgSource").checked) return;
     const hot = (p, r = 0.26) => {
-      add(new THREE.SphereGeometry(r, 16, 12), 0xff712f, p, 0.7);
+      const marker=add(new THREE.SphereGeometry(r, 16, 12), 0xff712f, p, 0.7);
+      marker.userData.guideSourceMarker = true;
       add(new THREE.SphereGeometry(r * 2.3, 16, 12), 0xffa13b, p, 0.12);
     };
     const plume = (p, d, len = 0.9, r = 0.34) => {
@@ -1984,6 +2089,16 @@
     } else if (k === "car") {
       plume(V(0.9, 0.9, -5.4), V(0, 0, 1), 1.2, 0.35); // exhaust stream, toward the rear
       hot(V(0, 2.4, -19), 0.6); // the engine at the front
+    } else if (k === "windLeaves") {
+      plume(V(0,5,-6),V(0,0,1),0.6,0.6);
+    } else if (k === "fan") {
+      hot(V(0,2.7,-1.5),0.2);
+    } else if (k === "bird") {
+      hot(V(0.32,5.25,-7),0.18);
+    } else if (k === "fabric" || k === "paper") {
+      plume(V(0, 2.4, -1.5), V(0, 1, 0), 0.6, 0.5);
+    } else if (k === "rain") {
+      plume(V(0, 2.3, -1.5), V(0, 1, 0), 1, 1);
     } else if (k === "water") {
       hot(V(0.1, 2.78, -1.5), 0.25);
       plume(V(0.1, 2.78, -1.5), V(0, 0.4, 0.5), 0.55, 0.45);

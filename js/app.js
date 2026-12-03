@@ -1341,9 +1341,15 @@ function solve(o) {
     noCross = o.noCross ?? !!st.noCross,
     paths = noCross && !o.fast;
   rcache = new Map();
-  const grid = paths ? buildGrid() : null;
+  const grid = paths ? (o.grid || buildGrid()) : null;
   const rk = (a, b) => `${a.v.toFixed(1)},${a.u.toFixed(1)}>${b.v.toFixed(1)},${b.u.toFixed(1)}`;
-  const crosses = (a, b) => hitGroups(a, b);
+  const crosses = (a, b) => {
+    if (!o.crossCache) return hitGroups(a,b);
+    const key=JSON.stringify([a.v,a.u,b.v,b.u]);
+    if (o.crossCache.has(key)) return o.crossCache.get(key);
+    if (o.crossCache.size > 5000) o.crossCache.clear();
+    const result=hitGroups(a,b); o.crossCache.set(key,result); return result;
+  };
   const B = st.boxes,
     desk = st.desk,
     res = {
@@ -1714,7 +1720,8 @@ function smart(mode) {
     [0, 0, 1],
     [0, 0, 0],
   ];
-  const jobs = [];
+  // Include the existing placement as a candidate: random seeds should not discard an already-good setup.
+  const jobs = [{c:baseKeys.map(k => on0[k] ? 1 : 0), seed:'current'}];
   for (const c of configs) {
     if (!c.some((x) => x) && !moveDesk && !customKeys.length) {
       jobs.push({ c, seed: "none" });
@@ -1723,6 +1730,12 @@ function smart(mode) {
     for (const seed of ["km", "km", "rnd"]) jobs.push({ c, seed });
   }
   const ITER = window.__smartIter || 260; // tests set a small budget: they check what smart route does, not how well
+  let crossingKey = null, crossingCache = null;
+  const fastOptions = () => {
+    const key=JSON.stringify([st.groups,st.bg?.type,DIR,PACK]);
+    if (key !== crossingKey) { crossingKey=key; crossingCache=new Map(); }
+    return {buy,fast:true,crossCache:crossingCache};
+  };
   let ji = 0,
     it = 0,
     cur = 0,
@@ -1737,9 +1750,9 @@ function smart(mode) {
     const on = keys.filter((k) => st.boxes[k].on);
     if (J.seed === "km") kmeansSeed(on);
     else if (J.seed === "rnd") randomSeed(on);
-    cur = score(solve({ buy, fast: true }));
+    cur = score(solve(fastOptions()));
     T = Math.max(50, cur * 0.02);
-    it = J.seed === "none" ? ITER : 0;
+    it = J.seed === "none" || J.seed === "current" ? ITER : 0;
     if (cur < best) {
       best = cur;
       bestState = snap();
@@ -1761,7 +1774,7 @@ function smart(mode) {
       o.v += (Math.random() - 0.5) * 2 * stp;
       o.u += (Math.random() - 0.5) * 2 * stp;
       clamp(o);
-      const sc = score(solve({ buy, fast: true }));
+      const sc = score(solve(fastOptions()));
       if (sc <= cur || Math.random() < Math.exp(-(sc - cur) / T)) {
         cur = sc;
         if (sc < best) {
@@ -1787,8 +1800,16 @@ function smart(mode) {
     load(bestState);
     if (noX) {
       $("smartSt").textContent = "routing round groups…";
+      // The refinement moves boxes, not the player footprints. Reuse the obstacle grid,
+      // rebuilding it if the scene changes while the asynchronous search is running.
+      let gridKey = null, savedGrid = null;
+      const refinementOptions = () => {
+        const key = JSON.stringify([st.groups, st.bg?.type, DIR, PACK, GC, GNV, GNU, U0]);
+        if (key !== gridKey) { gridKey = key; savedGrid = buildGrid(); }
+        return {buy, noCross:true, grid:savedGrid};
+      };
       let rit = 0,
-        rcur = score(solve({ buy, noCross: true }));
+        rcur = score(solve(refinementOptions()));
       const RIT = window.__smartIter ? 10 : 120;
       const refine = () => {
         const t1 = performance.now();
@@ -1801,7 +1822,7 @@ function smart(mode) {
           o.v += (Math.random() - 0.5) * 2 * stp;
           o.u += (Math.random() - 0.5) * 2 * stp;
           clamp(o);
-          const sc = score(solve({ buy, noCross: true }));
+          const sc = score(solve(refinementOptions()));
           if (sc <= rcur) rcur = sc;
           else {
             o.v = ov;
@@ -1825,7 +1846,7 @@ function smart(mode) {
       bl = LENS.filter((L) => r.bought[L]).map((L) => `${r.bought[L]} × ${L} ft`),
       used = keys.filter((k) => st.boxes[k].on).map((k) => st.boxes[k].short);
     $("smartSt").textContent =
-      `${{ clean: "Cleanest", short: "Shortest" }[mode]}${stockOnly ? ", owned cables only" : ""}${noX ? ", no cables under players" : ""}: ${r.len} ft of XLR in ${r.pieces} pieces · boxes used: ${used.length ? used.join(", ") : "none"} · ${r.cross} run${r.cross === 1 ? "" : "s"} through a group${bl.length ? " · buy " + bl.join(", ") : ""}${r.fail ? ` · ${r.fail} mic${r.fail === 1 ? "" : "s"} still can't reach (short by ${r.short} ft of run)` : ""}${
+      `${{ clean: "Cleanest", short: "Shortest" }[mode]}${stockOnly ? ", owned cables only" : ""}${noX ? ", no cables under players" : ""}: ${r.len} ft of XLR in ${r.pieces} pieces · boxes used: ${used.length ? used.join(", ") : "none"} · ${r.cross} run${r.cross === 1 ? "" : "s"} through a group${bl.length ? " · buy " + bl.join(", ") : ""}${r.fail ? ` · ${r.fail} mic${r.fail === 1 ? "" : "s"} still can't reach (incomplete route distances total ${r.short} ft; cable quantities may differ)` : ""}${
         drawn.length
           ? rewire
             ? ` · ${drawn.length} hand-drawn cable${drawn.length === 1 ? "" : "s"} re-routed`
@@ -1841,6 +1862,37 @@ function smart(mode) {
    locked to) straight toward the nearest snake box or desk, one foot at a time, and keep the shortest move that
    reaches all of its mics without stranding another and without landing on another section. A suggestion: nothing
    moves until its button is pressed, and one Undo puts it back. */
+function pullInSafety() {
+  const groups=st.groups, points=groups.map(g=>people(g)), conflicts={};
+  for(let i=0;i<groups.length;i++) {
+    const A=groups[i];
+    conflicts[`director:${A.k}`]=points[i].filter(p=>dist(p,DIR)<4).length;
+    for(let j=0;j<groups.length;j++) {
+      const B=groups[j]; if(i===j || (A.kitPart && B.kitPart)) continue;
+      if(dist(A,B)>3.2*(scaleK(A)+scaleK(B))+4) continue;
+      const fr=frame(B), k=scaleK(B), inside=shapeOf(B).f;
+      const count=points[i].filter(p=>{const dv=p.v-B.v,du=p.u-B.u; return inside((dv*fr.f.v+du*fr.f.u)/k,(dv*fr.s.v+du*fr.s.u)/k);}).length;
+      if(count) conflicts[`${A.k}:${B.k}`]=count;
+    }
+  }
+  const stage={};
+  const B=bgDims();
+  if(B.type==='stage') {
+    const outside=(v,u)=>v<B.front-1e-6 || v>B.front+B.d+1e-6 || u< -1e-6 || u>B.w+1e-6;
+    for(let i=0;i<groups.length;i++) {
+      const g=groups[i], metric=footprintMetric(g);
+      const count=g.kitPart ? Number(outside(g.v-(g.kitRadius||.4),g.u-(g.kitRadius||.4)) || outside(g.v+(g.kitRadius||.4),g.u+(g.kitRadius||.4))) : points[i].filter(p=>[metric.front,metric.back].some(x=>[metric.left,metric.right].some(y=>outside(p.v+p.fv*x-p.fu*y,p.u+p.fu*x+p.fv*y)))).length;
+      if(count) stage[`outside:${g.k}`]=count;
+    }
+    for(const m of stageFitAnalysis().messages) {
+      const key=(m.sel?.k || '')+':'+m.text.replace(/\d+(?:\.\d+)?/g,'#'); stage[key]=(stage[key]||0)+1;
+    }
+  }
+  return {blocked:computeSight().blocked.length, conflicts, stage};
+}
+function pullInWorsensSafety(before, after) {
+  return after.blocked>before.blocked || Object.entries(after.conflicts).some(([k,n])=>n>(before.conflicts[k]||0)) || Object.entries(after.stage).some(([k,n])=>n>(before.stage[k]||0));
+}
 function pullInPlan() {
   const buy = st.buy,
     start = solve({ buy, fast: true });
@@ -1848,7 +1900,7 @@ function pullInPlan() {
   const anchors = () => [st.desk, ...Object.values(st.boxes).filter((b) => b.on)],
     stranded = (r, m) => r.mic[m.id] && r.mic[m.id].cabs.some((c) => !c),
     moves = [];
-  let base = start;
+  let base = start, safety = pullInSafety();
   // A section pulled in frees long cables the next one can use, so the moves are found one after another and kept
   // while the rest are tried; everything is put back at the end.
   for (let pass = 0; pass < 3 && base.fail; pass++) {
@@ -1871,10 +1923,14 @@ function pullInPlan() {
         orig.forEach(([x, v, u]) => ((x.v = v + ux * t), (x.u = u + uy * t)));
         if (set.some((x) => { const o = inGroup(x, 0); return o && !set.includes(o); })) continue; // would land on another section
         const r = solve({ buy, fast: true });
-        if (mine.every((m) => !stranded(r, m)) && r.fail < base.fail) found = { t, r };
+        if (mine.every((m) => !stranded(r, m)) && r.fail < base.fail) {
+          const candidateSafety=pullInSafety();
+          if (!pullInWorsensSafety(safety,candidateSafety)) found = { t, r, safety:candidateSafety };
+        }
       }
       if (found) {
         base = found.r;
+        safety = found.safety;
         moves.push({ k, set: set.map((x) => x.k), label: G.l, t: found.t, ux, uy, to: to === st.desk ? "the desk" : `the ${to.short}-ch box` });
         progress = true;
       } else orig.forEach(([x, v, u]) => ((x.v = v), (x.u = u)));
@@ -1898,7 +1954,13 @@ function pullInShow() {
   const names = plan.moves.map((p) => `${esc(p.label)} ${p.t} ft toward ${p.to}`).join(", ");
   box.innerHTML = plan.moves.length
     ? `<button data-pull="all" style="white-space:nowrap" title="Move ${names.replace(/<[^>]*>/g, "")}. Nothing else changes; Ctrl+Z undoes it.">Pull sections in</button><span class="m"> ${plan.moves.map((p) => `${esc(p.label)} ${p.t} ft`).join(", ")}: reaches ${plan.base - plan.left} of ${plan.base} stranded mic${plan.base === 1 ? "" : "s"}${plan.left ? `; ${plan.left} still need${plan.left === 1 ? "s" : ""} more cable or a box` : ""}</span>`
-    : `<span class="m">Moving sections closer wouldn't reach the stranded mics: they need more cable or another box.</span>`;
+    : `<span class="m">No suitable straight-line move was found under the cable and placement checks. Review sightlines, additional cable or another box.</span>`;
+  if (plan.moves.length) box.insertAdjacentHTML('beforeend', '<span class="m"> Final positions are screened against estimated sightlines and overlaps; review the path and layout before applying.</span>');
+  if (!st.buy) {
+    // Estimate purchases for the current layout without changing it or applying a reroute.
+    const withExtra = solve({buy:true}), lengths = LENS.filter(L => withExtra.bought[L]).map(L => `${withExtra.bought[L]} × ${L} ft`);
+    if (lengths.length) box.insertAdjacentHTML('beforeend', `<span class="m"> Additional cable estimate for current placements: ${lengths.join(', ')}${withExtra.fail ? `; ${withExtra.fail} mic${withExtra.fail === 1 ? '' : 's'} still cannot reach` : ''}. Verify after routing.</span>`);
+  }
   const b = box.querySelector("[data-pull]");
   if (b)
     b.onclick = () => {
@@ -3925,7 +3987,8 @@ function renderInv() {
     },
     standsUnknown = Object.values(I.standOwned).some((v) => v == null);
   const cost = { 50: 30, 25: 18, 20: 16, 10: 11, 6: 9, 3: 8 };
-  let h = `<div class="cards"><div class="card"><span class="m">Mics owned</span><b>${owned}</b><span class="m">${Object.keys(MODELS).length} models</span></div><div class="card"><span class="m">Mics in this setup</span><b>${inUse}</b></div>
+  const ownedModels = Object.values(MODELS).filter(m => m.n > 0).length;
+  let h = `<div class="cards"><div class="card"><span class="m">Mics owned</span><b>${owned}</b><span class="m">${ownedModels} owned model${ownedModels === 1 ? "" : "s"}</span></div><div class="card"><span class="m">Mics in this setup</span><b>${inUse}</b></div>
  <div class="card"><span class="m">XLR used</span><b>${res.len} ft</b><span class="m">${res.pieces} pieces</span></div><div class="card"><span class="m">Stands needed</span><b>${need.boom + need.tall + need.short}</b><span class="m">${need.boom} boom · ${need.tall} tall · ${need.short} short</span></div></div>`;
   h += `<h4>Shopping list</h4>${AS.length ? `<div>${AS.map((x) => "• " + x).join("<br>")}</div><p class="m">Items you added in the Gear tabs.</p>` : `<p class="m">Nothing added yet. Use the + buttons in the Gear tabs to plan purchases.</p>`}`;
   if (auto.length)
@@ -3962,6 +4025,12 @@ function zoomFit() {
   VB = { x: 0, y: 0, w: viewW(), h: viewH() };
   applyVB();
 }
+$('mobileCanvasFocus').onclick = () => {
+  const focused = document.body.classList.toggle('mobile-canvas-focus');
+  $('mobileCanvasFocus').setAttribute('aria-pressed', String(focused));
+  $('mobileCanvasFocus').textContent = focused ? 'Show panels' : 'Focus canvas';
+  requestAnimationFrame(() => { zoomFit(); window.dispatchEvent(new Event('resize')); });
+};
 sv.addEventListener(
   "wheel",
   (e) => {
@@ -4467,8 +4536,16 @@ function drawPhase() {
 }
 
 /* ---------- lists in windows ---------- */
+function syncKitMicControl() {
+  const button = $('kitToggleMics');
+  const micControl = $('v3').hidden ? $('tMics') : $('s3mic');
+  button.textContent = micControl.checked ? ($('v3').hidden ? 'Hide mics while editing kit' : 'Hide mics and cables while editing kit') : ($('v3').hidden ? 'Show mics again' : 'Show mics and cables again');
+  button.onclick = () => { ($('v3').hidden ? $('tMics') : $('s3mic')).click(); draw(true); };
+}
 function renderLists() {
   $("secList").innerHTML = st.groups.map(G => `<div class="secrow" data-side-section="${esc(G.k)}"><span class="sw" style="background:${KIND[G.kind].c}"></span>${esc(G.l)}<span class="m mla">${G.kitPart ? 'kit source' : G.n}</span></div>`).join('');
+  $('kitSelectHelp').hidden = !st.groups.some(g => g.kitPart);
+  syncKitMicControl();
   $('secList').querySelectorAll('[data-side-section]').forEach(row => row.onclick = () => { sel={t:'g',k:row.dataset.sideSection}; showWin('inspector'); draw(true); });
   $("instrumentGrid").innerHTML = '<details class="panelHelp"><summary aria-label="Instrumentation grid help">ⓘ Help</summary><p class="m">Edit formation and spacing here. Player footprint is the space occupied by one person and their instrument.</p></details><div class="instrumentScrollTop" aria-label="Scroll instrumentation columns"><div></div></div><div class="tw"><table><thead><tr><th>Remove</th><th>Section</th><th>Players</th><th>Sq ft / player</th><th>Formation</th><th>Player footprint</th></tr></thead><tbody>' + st.groups
     .map(
@@ -4597,7 +4674,7 @@ function renderInvTabs() {
   const types = [...new Set(Object.values(MODELS).map((m) => m.type))];
   let h = invHead(
     "Mics",
-    `Edit your owned quantities here.${typeof team === "object" && team.gearName() ? ` Shared with your team “${esc(team.gearName())}”.` : ""} “Added” is gear you're planning to buy; the planner can use it, and it shows up on the shopping list.`,
+    `Enter how many you own.${typeof team === "object" && team.gearName() ? ` Shared with your team “${esc(team.gearName())}”.` : ""} “Added” means gear you plan to buy; it appears on the shopping list and can be used in the plan.`,
   );
   h += `<div class="tw"><table><tr><th>Info</th><th>Mic</th><th>Type</th><th>Owned</th><th>Added</th><th>In use</th><th>Spare</th><th>Notes</th></tr>`;
   for (const k of Object.keys(MODELS).sort()) {
@@ -4842,7 +4919,8 @@ document.addEventListener("click", (e) => {
 let mmPat = null,
   mmKey = null;
 // photo order: one you added in the planner, then mic-photos/<Brand Model>.jpg next to the HTML file, then the sheet's web link, then a drawing
-const photoName = (k) => k.replace(" (XY stereo)", "");
+const PHOTO_NAMES = { "Shure Beta 52A": "Shure Beta 52a", "Shure Beta 58A": "Shure Beta 58a" };
+const photoName = (k) => PHOTO_NAMES[k] || k.replace(" (XY stereo)", "");
 function micImg(k, M) {
   if (inv().photos[k]) return `<img src="${inv().photos[k]}" alt="${k}">`;
   return `<img class="micPhoto" src="mic-photos/${encodeURIComponent(photoName(k))}.jpg" alt="${k}" referrerpolicy="no-referrer" data-web="${esc(M.img || "")}" data-mtype="${esc(M.type || "")}">`;
@@ -4947,7 +5025,7 @@ function openMicInfo(k, row) {
        head = r.vf ? `Specs (checked against the maker's specs, ${r.vf})` : "Specs (approx.)";
      return `<h4>${head}</h4><p class="m">Sensitivity ${f(r.s, " mV/Pa", "s")} · max SPL ${f(r.x, " dB", "x")}${r.xp ? ` (${f(r.xp, " dB", "xp")} with pad)` : ""} · self-noise ${f(r.n, " dBA", "n")} · ${r.pw} · in production: ${r.prod}</p>${
        r.aka ? `<p class="m">Also listed as: ${esc(r.aka.join(", "))}</p>` : ""
-     }${Object.keys(ap).length ? `<p class="m">≈ worked out from the maker's other figures (hover for how).</p>` : ""}${
+     }${r.unv ? `<p class="warn">Specification / verification note: ${esc(r.unv)}</p>` : ""}${Object.keys(ap).length ? `<p class="m">≈ worked out from the maker's other figures (hover for how).</p>` : ""}${
        r.src ? `<p class="m">Sources: ${r.src.map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener">${i + 1}</a>`).join(" · ")}</p>` : ""
      }`;
    })()}</div></div>
@@ -4955,8 +5033,8 @@ function openMicInfo(k, row) {
     <div id="mmPolar">${polarSVG(pats.length === 1 ? pats[0] : mmPat)}</div><p class="m">${M.pattern || ""}</p></div>
    <div class="mmSec"><h4>Frequency response</h4>${frSVG(M.fr || (dbFor(k) || row || {}).fr)}${(() => {
      const r = dbFor(k) || row;
-     return r && r.fr && !(MODELS[k] && MODELS[k].fr)
-       ? `<p class="m">Traced from the maker's published chart${r.frPat ? ` (${esc(r.frPat)})` : ""}, relative to 1 kHz; about ±1 dB. ${r.frSrc ? r.frSrc.map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener">source${r.frSrc.length > 1 ? " " + (i + 1) : ""}</a>`).join(" · ") : ""}</p>`
+     return r && r.fr && (r.user || !(MODELS[k] && MODELS[k].fr))
+       ? `<p class="m">Approximate response from a published chart${r.frPat ? ` (${esc(r.frPat)})` : ""}, relative to 1 kHz. ${esc(r.frNote || '')} ${r.frSrc ? r.frSrc.map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener">source${r.frSrc.length > 1 ? " " + (i + 1) : ""}</a>`).join(" · ") : ""}</p>`
        : "";
    })()}
     <h4>Good for</h4><p>${esc(M.best || "—")}</p>
@@ -5158,29 +5236,12 @@ function modelFromDb(r) {
     db: r,
   };
 }
-// Retail snapshots are reference prices, not live quotes. Pair prices are recorded per mic.
-const MIC_RETAIL = {
-  'Neumann KM 184': {usd:899,url:'https://www.sweetwater.com/store/detail/KM184--neumann-km-184-small-diaphragm-cardioid-microphone-matte-black',date:'2026-11-25'},
-  'Behringer C2': {usd:25.95,packSize:2,url:'https://www.sweetwater.com/store/detail/C2m--behringer-c-2-matched-studio-condenser-microphones-pair',date:'2026-11-25',note:'$51.90 per matched pair'},
-  'Samson CO2': {usd:89.995,packSize:2,url:'https://www.sweetwater.com/store/detail/C02--samson-c02-stereo-pair',date:'2026-11-25',note:'$179.99 per pair'},
-  'Rode NT5': {usd:229,url:'https://www.sweetwater.com/c105--Rode_Cardioid_Condenser_Microphones',date:'2026-11-25'},
-  'Shure SM57': {usd:89,url:'https://www.sweetwater.com/store/detail/SM57--shure-sm57-cardioid-dynamic-instrument-microphone',date:'2026-11-27',note:'Sale price; regular price $109'},
-  'Shure SM58': {usd:89,url:'https://www.sweetwater.com/store/detail/SM58--shure-sm58-cardioid-dynamic-vocal-microphone',date:'2026-11-27',note:'Sale price; regular price $109'},
-  'Shure Beta 58A': {usd:179,url:'https://www.sweetwater.com/brand/shure/dynamic-microphones',date:'2026-11-25'},
-  'Sennheiser e609': {usd:79,url:'https://www.sweetwater.com/store/detail/E609Silver--sennheiser-e-609-silver-dynamic-supercardioid-guitar-microphone',date:'2026-11-25'},
-  'Sennheiser e906': {usd:219,url:'https://www.sweetwater.com/store/detail/e906--sennheiser-e-906-supercardioid-dynamic-instrument-microphone',date:'2026-11-27'},
-  'Audix i5': {usd:79,url:'https://www.sweetwater.com/store/detail/i5--audix-i5-dynamic-microphone',date:'2026-11-27',note:'Sale price; regular price $105'},
-  'Audio Technica AT2020': {usd:99,url:'https://www.sweetwater.com/store/detail/AT2020--audio-technica-at2020-cardioid-condenser-microphone',date:'2026-11-27',note:'Sale price; regular price $119'},
-  'Audio Technica AT2035': {usd:159,url:'https://www.sweetwater.com/c105--Audio-Technica_Mono_Condenser_Microphones',date:'2026-11-25'},
-  'Audio Technica AT4040': {usd:329,url:'https://www.sweetwater.com/c105--Audio-Technica_Mono_Condenser_Microphones',date:'2026-11-25'},
-  'Audio Technica AT4050': {usd:769,url:'https://www.sweetwater.com/c105--Audio-Technica_Mono_Condenser_Microphones',date:'2026-11-25'},
-  'Neumann TLM 103': {usd:1295,url:'https://www.sweetwater.com/brand/neumann/microphones-wireless',date:'2026-11-25'},
-};
-function micRetail(r) { const key=keyForDb(r); return (inv().micRetail || {})[key] || r.retailPrice || MIC_RETAIL[key] || MIC_RETAIL[r.b+' '+r.m] || null; }
+// Prices in the database are dated snapshots; personal overrides take precedence.
+function micRetail(r) { return (inv().micRetail || {})[keyForDb(r)] || r.retailPrice || null; }
 function micRetailAmount(p) { const pack=p.packSize || (/\bpair\b/i.test(p.note || '') ? 2 : 1); return Math.round(p.usd*pack/10)*10/pack; }
 function micPriceBand(p, values) { if(!p || !Number.isFinite(p.usd) || !values.length) return 0; const min=Math.min(...values), max=Math.max(...values); return min===max ? 1 : Math.max(1,Math.min(5,Math.floor((p.usd-min)/(max-min)*5)+1)); }
-function micRetailHTML(r, values) { const p=micRetail(r); if (!p || !Number.isFinite(p.usd)) return '<span class="m">—</span>'; const known=values || MICDB.map(micRetail).filter(Boolean).map(x=>x.usd).filter(Number.isFinite), band=micPriceBand(p,known), title=`Retail: $${p.usd.toFixed(2)} per mic (rounded ~$${micRetailAmount(p)}) · checked ${p.date}${p.note ? ' · '+p.note : ''}`; return `<a href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(title)}" aria-label="${esc('$'.repeat(band)+' · '+title)}">${'$'.repeat(band)}</a>`; }
-function micRetailFullHTML(r) { const p=r && micRetail(r); if(!p || !Number.isFinite(p.usd)) return '<span class="m">No sourced retail price yet.</span>'; const title=`${p.note ? p.note+' · ' : ''}checked ${p.date}`; return `<a href="${esc(p.url)}" target="_blank" rel="noopener">$${p.usd.toFixed(2)} per mic</a> <span class="m">(${esc(title)}; rounded ~$${micRetailAmount(p)} per mic)</span>`; }
+function micRetailHTML(r, values) { const p=micRetail(r); if (!p || !Number.isFinite(p.usd)) return '<span class="m">—</span>'; const known=values || MICDB.map(micRetail).filter(Boolean).map(x=>x.usd).filter(Number.isFinite), band=micPriceBand(p,known), title=`Retail: $${p.usd.toFixed(2)} per mic (rounded ~$${micRetailAmount(p)}) · checked ${p.date}${p.note ? ' · '+p.note : ''}`; return `<a href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(title)}" aria-label="${esc('$'.repeat(band)+' · '+title)}">${'$'.repeat(band)} <span class="m">($${p.usd.toFixed(2)})</span></a>`; }
+function micRetailFullHTML(r) { const p=r && micRetail(r); if(!p || !Number.isFinite(p.usd)) return `<span class="m">No sourced retail price yet.${p?.note ? ' '+esc(p.note) : ''}${p?.date ? ' Checked '+esc(p.date)+'.' : ''}</span>${/^https?:\/\//i.test(p?.url || '') ? ` <a href="${esc(p.url)}" target="_blank" rel="noopener">Price research source</a>` : ''}`; const title=`${p.note ? p.note+' · ' : ''}checked ${p.date}`; return `<a href="${esc(p.url)}" target="_blank" rel="noopener">$${p.usd.toFixed(2)} per mic</a> <span class="m">(${esc(title)}; rounded ~$${micRetailAmount(p)} per mic)</span>`; }
 const dbF = { q: "", ownedOnly: false, types: new Set(), txt: {}, min: {}, sel: {} };
 // tags: attributes that don't need their own column; picked like store filters and still searchable
 function tagsOf(r) {
@@ -5285,6 +5346,7 @@ function renderTagBar() {
 function renderDbGrid() {
   renderTagBar();
   const rows = dbRows(), prices=MICDB.map(micRetail).filter(Boolean).map(p=>p.usd).filter(Number.isFinite);
+  $('dbPriceSummary').textContent = prices.length ? `${prices.length} of ${MICDB.length} have prices, from $${Math.min(...prices).toFixed(2)} to $${Math.max(...prices).toFixed(2)}. High outliers can make lower prices share a band; exact prices are shown.` : 'No sourced prices are available.';
   $("dbCount").textContent = `${rows.length} of ${MICDB.length} mics`;
   $("dbBody").innerHTML =
     rows
@@ -5398,7 +5460,9 @@ $('addMicModal').addEventListener('keydown', e => { if (e.key === 'Escape') { e.
 })();
 
 /* ---------- heatmap explanations ---------- */
+let heatInfoReturn = null;
 function openHeatInfo() {
+  if ($("infoModal").hidden) heatInfoReturn = document.activeElement;
   const cur = $("heat").value,
     H = [
       [
@@ -5428,7 +5492,7 @@ function openHeatInfo() {
       ],
     ];
   $("infoBox").innerHTML =
-    `<div class="mmHead"><h2 class="f1">What the heatmaps show</h2><button data-infoclose aria-label="Close">✕</button></div>` +
+    `<div class="mmHead"><h2 id="heatInfoTitle" class="f1">What the heatmaps show</h2><button data-infoclose aria-label="Close">✕</button></div>` +
     H.map(
       ([k, t, d]) =>
         `<div style="margin:10px 0;padding:8px 10px;border-radius:4px;${k === cur ? "background:var(--field);border-left:3px solid var(--red)" : ""}"><b>${t}</b>${k === cur ? ' <span class="badge">showing now</span>' : ""}<p class="m" style="margin:4px 0 0">${d}</p></div>`,
@@ -5438,7 +5502,15 @@ function openHeatInfo() {
   $("infoBox").querySelector("[data-infoclose]").focus();
 }
 document.addEventListener("click", (e) => {
-  if (e.target.id === "infoModal" || e.target.closest("[data-infoclose]")) $("infoModal").hidden = true;
+  if (e.target.id === "infoModal" || e.target.closest("[data-infoclose]")) closeHeatInfo();
+});
+function closeHeatInfo() {
+  $("infoModal").hidden = true;
+  if (heatInfoReturn?.isConnected) heatInfoReturn.focus();
+  heatInfoReturn = null;
+}
+$("infoModal").addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeHeatInfo(); }
 });
 
 /* ---------- draw a custom section outline ---------- */
@@ -6380,12 +6452,14 @@ const WINS = {
 };
 const DOCK0 = () => ({
   left: [["view", "space", "layout", "mics", "cables", "sound"]],
-  right: [["inspector", "inventory"]],
-  bottom: [["playback", "waterfall", "console", "dbchart", "reports"]],
+  right: uiMode() === "simple" ? [] : [["inspector", "inventory"]],
+  bottom: uiMode() === "simple" ? [] : [["playback", "waterfall", "console", "dbchart", "reports"]],
   center: [],
   floats: [],
   hidden: ["file", "help"],
-  auto: { left: [], right: [], bottom: [] },
+  auto: uiMode() === "simple"
+    ? { left: [], right: ["inspector", "inventory"], bottom: ["playback", "waterfall", "console", "dbchart", "reports"] }
+    : { left: [], right: [], bottom: [] },
   active: { center: "canvas" },
   size: { left: 310, right: 330, bottom: 210 },
   last: {},
@@ -6693,8 +6767,11 @@ function renderDock() {
       const t = document.createElement("div");
       t.className = "st";
       t.textContent = WINS[id];
+      t.setAttribute("role", "button");
+      t.tabIndex = 0;
       t.onmouseenter = () => openFly(id);
       t.onclick = () => openFly(id);
+      t.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openFly(id); } };
       el_.appendChild(t);
     }
   }

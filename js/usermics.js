@@ -36,6 +36,10 @@ JSON object in this format, then a short check list. Nothing else.
   "inProduction": true,
   "goodFor": "Snare, guitar amps, brass, almost anything close",
   "source": "https://www.shure.com/...",
+  "frequencyResponse": null,
+  "frequencyResponseSource": null,
+  "frequencyResponsePattern": null,
+  "frequencyResponseNote": null,
   "retailPriceUsd": null,
   "retailPackageQuantity": null,
   "retailPriceSource": null,
@@ -53,6 +57,8 @@ Fields:
 - inProduction: true if the maker still sells it.
 - goodFor: a short phrase from the maker's applications list.
 - source: the page you used.
+- frequencyResponse: optional array of [frequencyHz, relativeDb] points from a published response chart, sorted by frequency. Include [1000, 0] as the reference. Use null if the chart cannot be reliably read; never invent points.
+- frequencyResponseSource: direct URL of the manufacturer's chart; frequencyResponsePattern: the pattern measured; frequencyResponseNote: chart conditions and estimated uncertainty. Use null when no curve is supplied.
 - retailPriceUsd: current US new retail price per individual microphone in USD, preferably from Sweetwater; divide the price of a matched pair by two. Use null if unavailable; exclude tax, shipping, used listings and accessory bundles.
 - retailPackageQuantity: number of microphones included at that price, for example 2 for a matched pair; 1 for a single microphone, or null if unknown.
 - retailPriceSource: the direct retailer product page URL for that price, or null; retailPriceDate: the date checked in YYYY-MM-DD format, or null.
@@ -93,6 +99,14 @@ function parseMic(text) {
   if (!num(o.retailPriceUsd, 0, 100000)) errors.push('"retailPriceUsd" must be a non-negative number or null.');
   if (o.retailPackageQuantity != null && (!Number.isInteger(o.retailPackageQuantity) || o.retailPackageQuantity < 1 || o.retailPackageQuantity > 100)) errors.push('"retailPackageQuantity" must be a positive whole number or null.');
   if (o.retailPriceUsd != null && !(typeof o.retailPriceSource === 'string' && /^https?:\/\//i.test(o.retailPriceSource) && /^\d{4}-\d{2}-\d{2}$/.test(o.retailPriceDate || ''))) errors.push('A retail price needs a retailer URL and date (YYYY-MM-DD).');
+  if (o.frequencyResponse != null) {
+    const points = o.frequencyResponse;
+    if (!Array.isArray(points) || points.length < 2 || points.length > 128 || !points.every((p, i) => Array.isArray(p) && p.length === 2 && typeof p[0] === 'number' && Number.isFinite(p[0]) && p[0] >= 20 && p[0] <= 20000 && typeof p[1] === 'number' && Number.isFinite(p[1]) && Math.abs(p[1]) <= 60 && (!i || p[0] > points[i-1][0]))) errors.push('"frequencyResponse" needs 2–128 strictly increasing [Hz, dB] points from 20–20000 Hz and −60 to +60 dB.');
+    else if (!points.some(p => p[0] === 1000 && p[1] === 0)) errors.push('"frequencyResponse" must include [1000, 0] as its reference.');
+    if (!(typeof o.frequencyResponseSource === 'string' && /^https?:\/\//i.test(o.frequencyResponseSource) && o.frequencyResponseSource.length <= 300)) errors.push('A frequency response needs its published chart URL.');
+    if (!str(o.frequencyResponsePattern, 120)) errors.push('A frequency response needs the measured polar pattern.');
+    if (o.frequencyResponseNote != null && !str(o.frequencyResponseNote, 300)) errors.push('"frequencyResponseNote" must be short text or null.');
+  }
   if (errors.length) return { errors };
   const src = typeof o.source === "string" && /^https?:\/\//.test(o.source) ? o.source.slice(0, 300) : null;
   return {
@@ -112,6 +126,10 @@ function parseMic(text) {
       u: (o.goodFor || "").trim() || "Not stated",
       retailPrice: o.retailPriceUsd == null ? undefined : { usd: o.retailPriceUsd, packSize: o.retailPackageQuantity || 1, url: o.retailPriceSource, date: o.retailPriceDate },
       src: src ? [src] : undefined,
+      fr: o.frequencyResponse || undefined,
+      frSrc: o.frequencyResponse ? [o.frequencyResponseSource] : undefined,
+      frPat: o.frequencyResponse ? o.frequencyResponsePattern.trim() : undefined,
+      frNote: o.frequencyResponse ? (o.frequencyResponseNote || '').trim() : undefined,
       checks: (String(text).split(/please check:?/i)[1] || "").trim().slice(0, 600) || undefined,
     },
   };
@@ -134,6 +152,10 @@ function micToData(r) {
     inProduction: r.prod === "Yes",
     goodFor: r.u,
     source: (r.src && r.src[0]) || null,
+    frequencyResponse: r.fr || null,
+    frequencyResponseSource: r.frSrc?.[0] || null,
+    frequencyResponsePattern: r.frPat || null,
+    frequencyResponseNote: r.frNote || null,
     retailPriceUsd: r.retailPrice?.usd ?? null,
     retailPackageQuantity: r.retailPrice?.packSize ?? null,
     retailPriceSource: r.retailPrice?.url ?? null,
@@ -152,6 +174,7 @@ function addUserMic(row) {
 /* ---- Mic database › Add a mic with its specs ---- */
 const userMicsUI = (() => {
   const e = (v) => (typeof esc === "function" ? esc(v) : String(v));
+  let pending = null;
   function render() {
     const box = $("umWrap");
     if (!box) return;
@@ -160,7 +183,7 @@ const userMicsUI = (() => {
 <div class="row"><label>Brand and model <input id="umPromptMic" type="text" placeholder="e.g. Shure SM57" maxlength="160" aria-label="Microphone brand and model for AI prompt"></label><button id="umPromptCopy" disabled>Copy the AI prompt</button></div>
 <p class="m">Enter the microphone's brand and model, then copy the prompt into any AI assistant.</p>
 <textarea id="umPaste" rows="4" placeholder="Paste the AI's reply here…" aria-label="AI reply with the mic JSON" style="width:100%"></textarea>
-<div class="row"><button id="umPasteAdd">Add from pasted reply</button><label class="m">or <input type="file" id="umFile" accept=".json,application/json,text/plain" aria-label="Mic file"></label></div><div id="umErr" class="err" aria-live="polite"></div>
+<div class="row"><button id="umPasteAdd">Review pasted reply</button><label class="m">or <input type="file" id="umFile" accept=".json,application/json,text/plain" aria-label="Mic file"></label></div><div id="umErr" class="err" aria-live="polite"></div><div id="umPreview" aria-live="polite"></div>
 ${
   mine.length
     ? `<h4>Your added mics</h4>${mine
@@ -176,15 +199,19 @@ ${
 <h4>Shared catalog</h4><p class="m">Mics other people added and had checked. Add one to your mics, or share one of yours (Share, above): it appears for everyone only after it has been reviewed. Needs a connection.</p>
 <div class="row"><button id="umCatOpen">Browse the shared catalog</button><span id="umCatMsg" class="err" aria-live="polite"></span></div><div id="umCat"></div>`;
     const take = (text) => {
+      pending = null;
+      $('umPreview').innerHTML = '';
       const r = parseMic(text);
       if (r.errors) {
         $("umErr").innerHTML = r.errors.map((x) => `<div>${e(x)}</div>`).join("");
         return;
       }
-      addUserMic(r.row);
-      renderDbGrid();
-      status(`${r.row.b} ${r.row.m} added to the Mic database. Check the specs against the mic.`);
-      render();
+      pending = r.row;
+      const row = pending;
+      $('umErr').textContent = '';
+      $('umPreview').innerHTML = `<div class="ifCard"><b>Review ${e(row.b)} ${e(row.m)}</b><p>${e(row.t)} · ${e(row.p)} · ${row.s == null ? 'sensitivity not supplied' : e(row.s) + ' mV/Pa'} · ${row.x == null ? 'maximum SPL not supplied' : 'max ' + e(row.x) + ' dB'}${row.xp == null ? '' : ' · padded max ' + e(row.xp) + ' dB'} · ${row.n == null ? 'self-noise not supplied' : e(row.n) + ' dB(A) noise'}</p><p>Pad: ${row.pad ? 'yes' : 'no'} · High-pass: ${row.hpf ? 'yes' : 'no'} · Power: ${e(row.pw)} · In production: ${e(row.prod)}<br>Uses: ${e(row.u)}${row.retailPrice ? ' · Retail: $' + e(row.retailPrice.usd) + ' each (' + e(row.retailPrice.date) + ')' : ''}${row.src ? ` · <a href="${e(row.src[0])}" target="_blank" rel="noopener">specification source</a>` : ''}</p>${row.fr ? `<p>Frequency response: ${row.fr.length} points · ${e(row.frPat)}. Relative to 1 kHz; check the chart and conditions before saving.</p>${frSVG(row.fr)}<p><a href="${e(row.frSrc[0])}" target="_blank" rel="noopener">Frequency chart source</a> ${e(row.frNote || '')}</p>` : '<p>No frequency curve supplied.</p>'}${row.checks ? `<p>Check: ${e(row.checks)}</p>` : ''}<button id="umConfirm">Save this microphone</button> <button id="umCancel">Cancel</button></div>`;
+      $('umConfirm').onclick = () => { if (!pending) return; const saved = pending; pending = null; addUserMic(saved); renderDbGrid(); status(`${saved.b} ${saved.m} added to the Mic database. Check the specs against the mic.`); render(); };
+      $('umCancel').onclick = () => { pending = null; $('umPreview').innerHTML = ''; $('umPasteAdd').focus(); };
     };
     $("umPromptMic").oninput = () => { $("umPromptCopy").disabled = !$('umPromptMic').value.trim(); };
     $("umPromptCopy").onclick = async () => {

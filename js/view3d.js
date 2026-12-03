@@ -71,6 +71,7 @@
   window.__view3dAzimuth = () => sph.th; // for tests
   window.__pickup3d = () => (scene ? scene.children.filter((o) => o.name === "pickupField").length : 0); // for tests
   window.__spectra3d = () => (scene ? scene.children.filter((o) => o.name === "groupSpectrum").length : 0); // for tests
+  window.__kit3d = () => scene ? scene.children.filter(o => o.userData.plannerGroup && st.groups.some(g => g.k === o.userData.plannerGroup && g.kitPart)).map(o => ({key:o.userData.plannerGroup, height:o.position.y})) : [];
   // For tests: every cable line's point heights.
   window.__cable3d = () => (scene ? scene.children.filter((o) => o.userData.cable).map((o) => ({ kind: o.userData.cable, ys: [...o.geometry.attributes.position.array].filter((_, i) => i % 3 === 1) })) : []);
   function css(n) {
@@ -627,6 +628,7 @@
     $("b2d").setAttribute("aria-pressed", !three);
     $("view3dOpts").hidden = !three; // the 3D options live in the View panel, shown while in 3D
     $("view3dNote").hidden = three;
+    syncKitMicControl();
     if (three) {
       if (!init()) {
         show(false);

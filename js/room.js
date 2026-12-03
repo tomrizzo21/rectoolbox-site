@@ -57,10 +57,11 @@ function roomModes(L, W, H, open = {}, maxF = 300) {
    left wall (H) to the right wall (P). Domed: a smooth dome over the whole room, highest in the middle. The volume and
    surface areas are integrated from the ceiling height over the floor; they feed the ring time exactly. Room modes
    have no simple formula for these shapes, so the height modes use the room's average height as an estimate. */
-const CEILING_SHAPES = { flat: "Flat", peaked: "Peaked (A-frame)", sloped: "Single slope", domed: "Domed" };
+const CEILING_SHAPES = { flat: "Flat", peaked: "Peaked (ridge front to back)", peakedAcross: "Peaked (ridge across width)", sloped: "Single slope", domed: "Domed" };
 function ceilingHeight(shape, H, P, x, y) { // x across the width, y along the length, both 0..1
   const r = Math.max(0, P - H);
   if (shape === "peaked") return H + r * (1 - Math.abs(2 * x - 1));
+  if (shape === "peakedAcross") return H + r * (1 - Math.abs(2 * y - 1));
   if (shape === "sloped") return H + r * x;
   if (shape === "domed") return H + r * (1 - (2 * x - 1) ** 2) * (1 - (2 * y - 1) ** 2);
   return H;
@@ -229,10 +230,10 @@ function renderRoom() {
     low = n.modes[0];
   out.innerHTML = `<div class="cards">
      <div class="card"><span class="m">Ring time (RT60)</span><b>${mostlyOpen ? "–" : n.rt.toFixed(2) + " s"}</b><span class="m">${mostlyOpen ? "mostly open: little room sound" : ring}</span></div>
-     <div class="card"><span class="m">Modes rule below</span><b>${low ? n.schroeder.toFixed(0) + " Hz" : "–"}</b><span class="m">Schroeder frequency</span></div>
+     <div class="card"><span class="m">Bass notes most affected below</span><b>${low ? n.schroeder.toFixed(0) + " Hz" : "–"}</b><span class="m">Estimated Schroeder frequency</span></div>
      <div class="card"><span class="m">Lowest resonance</span><b>${low ? low.f.toFixed(0) + " Hz" : "none"}</b><span class="m">${low ? `${low.kind}, along the ${low.p ? "length" : low.q ? "width" : "height"}` : "no pair of facing surfaces"}</span></div>
      <div class="card"><span class="m">Volume</span><b>${Math.round(n.V).toLocaleString()} ft³</b><span class="m">${Math.round(n.V * 0.0283168)} m³${n.shape !== "flat" ? ` · average height ${n.meanH.toFixed(1)} ft` : ""}</span></div></div>
-   ${n.shape !== "flat" ? `<p class="m"><b>${CEILING_SHAPES[n.shape]} ceiling:</b> the volume and ceiling area (${Math.round(n.ceilingArea).toLocaleString()} ft²) are worked out from its shape, so the ring time accounts for it. Room modes are only calculated exactly for a box, so the floor-to-ceiling modes here use the average height (${n.meanH.toFixed(1)} ft). In a real ${{ domed: "domed", peaked: "peaked", sloped: "sloped" }[n.shape]} room those modes spread out over a range of frequencies rather than sitting on single lines${n.shape === "domed" ? ", and a dome can focus reflections toward one spot below its centre: listen for a hot spot there" : ""}. Treat the chart's height modes as a guide.</p>` : ""}
+   ${n.shape !== "flat" ? `<p class="m"><b>${CEILING_SHAPES[n.shape]} ceiling:</b> the volume and ceiling area (${Math.round(n.ceilingArea).toLocaleString()} ft²) are worked out from its shape, so the ring time accounts for it. Room modes are only calculated exactly for a box, so the floor-to-ceiling modes here use the average height (${n.meanH.toFixed(1)} ft). In a real ${{ domed: "domed", peaked: "peaked", peakedAcross: "peaked", sloped: "sloped" }[n.shape]} room those modes spread out over a range of frequencies rather than sitting on single lines${n.shape === "domed" ? ", and a dome can focus reflections toward one spot below its centre: listen for a hot spot there" : ""}. Treat the chart's height modes as a guide.</p>` : ""}
    ${low ? modeChart(n) : ""}
    ${low ? `<p class="m">Tall lines: axial modes (strongest, between two facing surfaces). Medium: tangential. Short: oblique.</p>` : ""}
    ${low ? `<p class="m"><b>Schroeder frequency (about ${n.schroeder.toFixed(0)} Hz):</b> Below this point, the room can make particular bass notes sound boomy or weak, depending on where you listen. Above it, the room's effect tends to sound more like general echo or reverberation. The change is gradual, and this number is only an estimate${n.openSides.length ? ', especially with open sides' : ''}.</p>` : ""}

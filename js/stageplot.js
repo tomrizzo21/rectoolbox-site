@@ -90,6 +90,19 @@ function pullList() {
    <div><h4>Snake boxes</h4><ul>${boxes.join("") || "<li>None (all mics run to the desk)</li>"}</ul></div></div>`;
 }
 
+/* Explicit print warnings keep unassigned channels and missing gear from looking like a finished plan. */
+function stagePlotWarnings() {
+  const warnings=[], rows=inputRows(), unassigned=rows.filter(r=>r.t == null).length;
+  if (unassigned) warnings.push(`${unassigned} input channel${unassigned===1?' is':'s are'} unassigned; add available inputs to the interface rig or reduce the channel count before patching.`);
+  const missing=st.mics.filter(m=>!res.mic[m.id] || res.mic[m.id].cabs.some(c=>!c)).length;
+  if (missing) warnings.push(`${missing} microphone${missing===1?' has':'s have'} no complete cable run; adjust the route or add suitable cables to stock, then rerun routing.`);
+  const purchased=LENS.filter(L=>res.bought[L]).map(L=>`${res.bought[L]} × ${L} ft`);
+  if (purchased.length) warnings.push(`Additional XLR needed: ${purchased.join(', ')}. Obtain these cables or change the routes before packing.`);
+  const count={}; st.mics.forEach(m=>count[m.model]=(count[m.model]||0)+1);
+  Object.entries(count).forEach(([model,n])=>{const owned=MODELS[model]?.n || 0; if(n>owned) warnings.push(`${model}: ${n-owned} more needed than the owned count; source extras or choose available microphones.`);});
+  return warnings;
+}
+
 function renderStagePlot() {
   const sheet = $("spSheet");
   if (!sheet || !res) return;
@@ -102,11 +115,13 @@ function renderStagePlot() {
     const slot = inputSlot(t);
     rows += `<tr><td>${t ?? "–"}</td><td><b>${slotTxt(t)}</b>${slot ? `<br><span class="m">${esc(slot.name)}${MODELS[m.model].pre === "D8" ? ", pad on" : ""}</span>` : ""}</td><td>${t ?? "–"}<br><span class="m">${esc(dawTrackName(m, i))}</span></td><td>${esc(sourceName(m))}</td><td>${esc(m.model)}${stereo}</td><td>${esc(m.pat)}</td><td>${esc(standClass(m.h))}, ${m.h} ft</td><td>${r.t === "desk" ? "Desk" : esc(st.boxes[r.t].name)}</td><td>${cabTxt(r.cabs[i])}</td></tr>`;
   }
+  const warnings=stagePlotWarnings();
   sheet.innerHTML = `<header><h2>${esc(title)}</h2><span class="m">${esc(when)}${when ? " · " : ""}${st.mics.length} mics · ${inputRows().length} inputs · ${st.groups.reduce((a, G) => a + groupPlayerCount(G), 0)} players</span></header>
+   ${warnings.length ? `<section class="spWarnings" role="status"><h3>Check before setup</h3><ul>${warnings.map(w=>`<li>${esc(w)}</li>`).join('')}</ul></section>` : ''}
    ${plotSVG()}
    <p class="m">Circles are mics, numbered by input channel. Same orientation as the Setup planner's 2D view.</p>
    <h3>Input list</h3>
-   <p class="m">Interface : input tells you where to plug in: input 9 is interface 2, input 1. DAW track = input number, with a suggested track name.</p>
+   <p class="m">Interface : input tells you where to plug in using your configured interface rig. DAW track = input number, with a suggested track name.</p>
    <table class="spTable"><thead><tr><th>Input</th><th>Interface : input</th><th>DAW track</th><th>Source</th><th>Mic</th><th>Pattern</th><th>Stand</th><th>Runs to</th><th>XLR</th></tr></thead><tbody>${rows}</tbody></table>
    <h3>Gear pull list</h3>${pullList()}`;
 }

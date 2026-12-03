@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="css/planner.css"><script src="js/theme.js"></script></head><body><div id="shell"><nav id="rail" aria-label="Tools"></nav><div id="app">
 <div id="menubar" role="menubar">
  <div class="menu"><button class="mt">File</button><div class="dd">
-  <button id="fileNewProject" title="new project blank empty start fresh another project keep current">New project… <span class="sc">Ctrl+Alt+N</span></button><button data-act="fileOpen">Open… <span class="sc">Ctrl+O</span></button><button data-act="fileSave">Save <span class="sc">Ctrl+S</span></button><button data-act="fileSaveAs">Save as… <span class="sc">Ctrl+Shift+S</span></button><button id="fileCopyStage" title="import reuse stage scene from another project saved layout bring stage over">Copy stage from another project…</button><hr>
+  <button id="fileNewProject" title="new project blank empty start fresh another project keep current">New project… <span class="sc">Ctrl+Alt+N</span></button><button data-act="fileOpen">Open… <span class="sc">Ctrl+O</span></button><button data-act="fileSave">Save <span class="sc">Ctrl+S</span></button><button data-act="fileSaveAs">Save as… <span class="sc">Ctrl+Shift+S</span></button><button id="fileCopyStage" title="import reuse field stage floor grid scene from another project saved layout">Copy scene from another project…</button><hr>
   <button id="photoLayoutOpen">Create layout from a photo…</button>
   <button data-act="win:file" data-advanced>Export or import layout…</button><button data-act="export" data-advanced>Copy layout to clipboard</button>
   <hr><button data-act="account">Account…</button><button data-act="settingsExport" data-advanced>Export settings…</button><button data-act="settingsImport" data-advanced>Import settings…</button><input type="file" id="settingsFile" accept=".json,application/json" hidden aria-label="Settings file to import">
@@ -40,6 +40,8 @@
  <span class="apptitle" id="appTitle">Setup planner</span>
 </div>
 <div id="toolbar" role="toolbar" aria-label="Quick actions">
+ <button id="mobileCanvasFocus" aria-pressed="false" title="Temporarily hide docked panels to make more room for the canvas">Focus canvas</button>
+ <button id="fileRecent" title="Switch to a recently saved project">Recent projects…</button>
  <div class="menu splitbtn" id="smartSplit" hidden><button id="smartRun" data-smart="" title="Run smart route with the mode shown">Smart route: Cleanest</button><button class="mt" aria-haspopup="menu" aria-label="Smart route modes and options" title="Pick a mode (it becomes the default) or change route options">▾</button><div class="dd" role="menu">
   <button data-act="smart:clean" role="menuitemradio">Cleanest <span class="sc">fewest pieces and purchases</span></button><button data-act="smart:short" role="menuitemradio">Shortest <span class="sc">least cable</span></button><hr>
   <button data-check="oStock">Use owned cables only</button><button data-check="oClear">No cables under players</button><button data-check="oDesk">Move the desk too</button><button data-check="oRewire" title="Smart route normally leaves hand-drawn cables alone">Re-route hand-drawn cables too</button></div></div>
@@ -161,7 +163,7 @@
    <p id="optNone" class="m" hidden>No options match.</p>
   </div></div></div></div>
 <div id="micModal" hidden role="dialog" aria-modal="true" aria-labelledby="mmTitle"><div class="mmBox" id="mmBox"></div></div>
-<div id="infoModal" class="modalBg" hidden role="dialog" aria-modal="true"><div class="mmBox" id="infoBox" style="width:min(720px,94vw)"></div></div>
+<div id="infoModal" class="modalBg" hidden role="dialog" aria-modal="true" aria-labelledby="heatInfoTitle"><div class="mmBox" id="infoBox" style="width:min(720px,94vw)"></div></div>
 <div id="templateGalleryModal" class="modalBg" hidden role="dialog" aria-modal="true" aria-labelledby="templateGalleryTitle"><div class="mmBox" style="width:min(960px,94vw);max-height:90vh;overflow:auto"><div class="mmHead"><h2 id="templateGalleryTitle" class="f1">Start from a template</h2><button id="templateGalleryClose" aria-label="Close template gallery">✕</button></div><p class="m">Choose an existing starting point to review what it contains and changes.</p><div id="templateGalleryCards" class="templateGalleryCards"></div><div id="templateGalleryReview" hidden></div><p id="templateGalleryMessage" role="status"></p></div></div>
 <div id="adminModal" class="modalBg" hidden role="dialog" aria-modal="true" aria-labelledby="adminTitle"><div class="mmBox" style="width:min(1000px,94vw);max-height:90vh;overflow:auto"><div class="mmHead"><h2 id="adminTitle" class="f1">Admin dashboard</h2><button id="adminClose" aria-label="Close admin dashboard">✕</button></div><p class="m">Private administration for authorized accounts. Refresh to see current information.</p><div class="row"><button id="adminRefresh">Refresh</button><span id="adminMessage" role="status"></span></div><div id="adminBody"></div></div></div>
 <div id="feedbackModal" class="modalBg" hidden role="dialog" aria-modal="true" aria-labelledby="feedbackTitle"><div class="mmBox" style="width:min(850px,94vw);max-height:90vh;overflow:auto"><div class="mmHead"><h2 id="feedbackTitle" class="f1">Give feedback</h2><button id="feedbackClose" aria-label="Close feedback">✕</button></div><p>Tell us what happened or what you would like to see. Sign in to send feedback.</p><label>Feedback <textarea id="feedbackText" rows="4" maxlength="5000" style="width:100%"></textarea></label><p><label><input id="feedbackDiagnostics" type="checkbox" checked> Include recent actions, errors and browser details</label> <span class="m">Text typed into fields is not recorded.</span></p><details><summary>Review diagnostic information</summary><pre id="feedbackPreview" style="white-space:pre-wrap;max-height:180px;overflow:auto"></pre></details><p><button id="feedbackCapture">Attach current screenshot…</button> <button id="feedbackRemove" hidden>Remove screenshot</button> <span class="m">Choose the Rec Toolbox tab in your browser. Review the image before sending.</span></p><div id="feedbackEditor" hidden><div class="row"><label>Markup <select id="feedbackTool"><option value="pen">Pen</option><option value="arrow">Arrow</option><option value="rect">Box</option><option value="text">Text</option></select></label> <label>Text <input id="feedbackMarkText" maxlength="100" placeholder="Annotation text"></label> <button id="feedbackClear">Clear markup</button></div><canvas id="feedbackCanvas" style="display:block;max-width:100%;height:auto;touch-action:none;cursor:crosshair" aria-label="Screenshot annotation editor"></canvas></div><p id="feedbackMessage" aria-live="polite"></p><button id="feedbackSend">Send feedback</button></div></div>
@@ -228,7 +230,7 @@
   <div id="layoutFitWarning" class="warn" role="status" hidden></div>
   <h4>Add a section</h4><div class="row"><input id="nsName" placeholder="Name, e.g. Altos" style="width:120px" aria-label="New section name"><select id="nsKind" aria-label="Instrument"></select><input id="nsN" type="number" min="1" value="5" style="width:56px" aria-label="Players"><button id="nsAdd">Add</button></div><div id="nsErr" class="err"></div>
   <div class="row"><button id="instrumentOpen">Edit instrumentation…</button></div>
-  <h4>Sections</h4><div id="secList"></div>
+  <h4>Sections</h4><div id="kitSelectHelp" class="m" hidden><p>Mic markers can cover small drums. Temporarily hide them to select and move a kit piece.</p><button id="kitToggleMics">Hide mics while editing kit</button></div><div id="secList"></div>
  </div>
  <div class="wc" data-win="mics">
   <details class="panelHelp"><summary aria-label="Mics help">ⓘ Help</summary><p class="m">Drag a spare microphone onto the 2D or 3D canvas. Click its name to add it at the default position; select it to adjust its settings. Touch users can add by clicking and then move it.</p></details>
@@ -284,7 +286,7 @@
  <div class="wc" data-win="processing">
   <div class="processingGuide"><div class="row"><label>Processor <select id="procType" aria-label="Processor type"></select></label><label>Starting point <select id="procPreset" aria-label="Processor starting point"></select></label></div>
    <p id="procIntro"></p>
-   <div class="procDevice"><div class="procDeviceHead"><b id="procDeviceTitle">COMPRESSOR</b><span class="m">Generic · interactive learning model</span></div><div id="procControls" class="procControls"></div><div class="procDeviceLower"><div id="procEqGraph" class="procEqGraph" hidden></div></div><div class="procDeviceFoot m" hidden>This illustration does not process audio.</div></div>
+   <div class="procDevice"><div class="procDeviceHead"><b id="procDeviceTitle">COMPRESSOR</b><span class="m">Generic · interactive learning model</span></div><div id="procControls" class="procControls"></div><div class="procDeviceLower"><div id="procEqGraph" class="procEqGraph" hidden></div><div id="procWaveGraph" class="procEqGraph" hidden></div></div><div class="procDeviceFoot m" hidden>This illustration does not process audio.</div></div>
    <div id="procHelp" class="procHelp" aria-label="Control explanations"></div>
    <div id="procPresetHelp" class="procPresetHelp"></div>
    <h3>Common uses</h3><p id="procCommon"></p>
@@ -301,10 +303,10 @@
   <p class="m">Typical ranges from common references; real instruments, players and mics vary. Levels are dB SPL at 1 m, quiet to loud.</p>
  </div>
  <div class="wc micDbPane" data-win="micdb">
-  <p class="m">Search, or filter any column (contains, any case). Specs for 62 mics were checked against the makers' spec sheets on 2026-11-11 (the ⓘ card shows the sources); the rest are approximate.</p>
+  <p class="m">Search or filter any column. The ⓘ card links to technical references when available; check the exact model and source before relying on a specification.</p>
   <div class="row"><input id="dbQ" type="search" placeholder="Search, e.g. c414 or clip-on" style="width:min(420px, 100%)" aria-label="Search the mic database"><span id="dbCount" class="m"></span></div>
   <div class="row"><label><input type="checkbox" id="dbOwnedOnly"> Limit to my inventory</label></div>
-  <p class="m">$–$$$$$ compares known per-mic retail prices in five equal price intervals; hover or focus for the exact price and date. Bands may change as more prices are added. A dash means no sourced price is available.</p>
+  <p class="m">$–$$$$$ compares known per-mic retail prices in five equal price intervals; the exact price appears beside the symbols. Hover or focus for the date and source details. Bands may change as more prices are added. A dash means no sourced price is available. <span id="dbPriceSummary"></span></p>
   <div id="dbTagBar" class="row" style="flex-wrap:wrap;gap:4px" aria-label="Filter by tags"></div>
   <div class="tw micDbGrid"><table class="dbg"><thead><tr><th>Info</th><th>Brand</th><th>Model</th><th>Tags</th><th>Type</th><th>Patterns</th><th>Sens. mV/Pa</th><th>Max SPL</th><th>Power</th><th>In production</th><th>Good for</th><th>Price range</th><th>Own</th><th></th></tr>
   <tr><th></th><th><input data-f="b" placeholder="contains" aria-label="Filter brand"></th><th><input data-f="m" placeholder="contains" aria-label="Filter model"></th><th><input data-ftag placeholder="contains" aria-label="Filter tags"></th>
@@ -386,9 +388,9 @@
   <div class="row"><label><input type="checkbox" id="mgSource" checked> Source sound</label></div>
   <div class="row"><label><input type="checkbox" id="mgStand" checked> Mic stands</label></div>
   <div class="row"><label><input type="checkbox" id="mgPerson" checked> Person</label></div>
-  <div class="row"><label><input type="checkbox" id="mgGrid"> 1 ft floor grid</label></div>
-  <h4>Floor</h4>
-  <div class="row"><label class="m">Floor size <input id="mgFloorW" type="number" min="8" max="80" step="1" value="32" aria-label="Floor width"> × <input id="mgFloorD" type="number" min="8" max="80" step="1" value="26" aria-label="Floor depth"> ft</label></div>
+  <div class="row" data-advanced><label><input type="checkbox" id="mgGrid"> 1 ft floor grid</label></div>
+  <div data-advanced><h4>Floor</h4>
+  <div class="row"><label class="m">Floor size <input id="mgFloorW" type="number" min="8" max="80" step="1" value="32" aria-label="Floor width"> × <input id="mgFloorD" type="number" min="8" max="80" step="1" value="26" aria-label="Floor depth"> ft</label></div></div>
  </div>
   <div class="wc" data-win="guide">
    <p class="m">A practical starting point, not a substitute for listening in the room. Search for a source, select a setup, then choose any mic from your locker for each position.</p>

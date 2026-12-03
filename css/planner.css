@@ -1705,6 +1705,9 @@ kbd {
   border-collapse: collapse;
   font-size: 12px;
 }
+.spWarnings { border: 2px solid #a43b19; background: #fff4e9; color: #24160e; padding: 6px 10px; margin: 10px 0; break-inside: avoid; }
+.spWarnings h3 { margin: 0 0 4px !important; }
+.spWarnings ul { margin: 0; padding-left: 20px; }
 .spTable th,
 .spTable td {
   border-bottom: 1px solid #ddd;
@@ -1759,6 +1762,8 @@ kbd {
   break-inside: avoid;
 }
 @media print {
+  .spPrintSheet .spTable thead { display: table-header-group; }
+  .spPrintSheet h3, .spPrintSheet h4 { break-after: avoid; }
   body.printing > *:not(#printArea) {
     display: none !important;
   }
@@ -1846,10 +1851,19 @@ kbd {
   max-width: none;
 }
 
+/* Inventory tables remain usable on narrow screens without expanding the entire page. */
+.wc[data-win="gear"] [data-tabbody] { max-width: 100%; overflow-x: auto; }
+
 @media (max-width: 700px) {
   #menubar { min-width: 0; overflow-x: auto; }
   #menubar .dd { position: fixed; top: 28px; left: 44px; max-width: calc(100vw - 50px); }
+  #mobileCanvasFocus { display: inline-block; }
+  body.mobile-canvas-focus #dockL, body.mobile-canvas-focus #dockR,
+  body.mobile-canvas-focus #autoL, body.mobile-canvas-focus #autoR,
+  body.mobile-canvas-focus #main > .split { display: none; }
 }
+#mobileCanvasFocus { display: none; }
+@media (max-width: 700px) { #mobileCanvasFocus { display: inline-block; } }
 
 /* Frequency chart (js/freqchart.js) */
 .fcChart {

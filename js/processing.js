@@ -103,7 +103,19 @@
   guidance.pitch={speed:[...msGuide,'The examples use 0 ms for the effect and around 50 ms for natural correction; scales differ (some devices use 0–100).'],humanize:['percent of this illustration’s scale (%)','The natural example uses 30%.'],amount:['percent (%)','The examples use 80–100%.']};
   types.harmonizer={name:'Vocal harmonizer',intro:'A harmonizer adds pitch-shifted copies of a voice to create harmonies. Smart harmonizers follow a key or chords; a fixed interval shifts by the same amount on every note.',source:'https://en.wikipedia.org/wiki/Harmonizer',common:'Add live backing harmonies to a lead vocal, or a subtle octave to thicken.',creative:'Shift an octave down for a deep character voice, or stack wide detuned voices for a choir-like pad.',controls:[c('interval','Interval',-12,12,1,' st',4,'Pitch shift of the harmony in semitones. A fixed +4 is a major third; key-aware devices choose major or minor intervals for you.'),c('detune','Detune',0,50,1,' ct',8,'Small pitch offset in cents (hundredths of a semitone) so the harmony sounds like a separate singer.'),c('delay','Delay',0,50,1,' ms',15,'A short delay before the harmony, imitating a singer who is not perfectly in time.'),mixCtl('Level of the harmony against the lead. Usually well below the lead voice.')],presets:{neutral:{name:'Third above',values:[4,8,15,30],text:'Set the key first on key-aware devices; a fixed interval can clash on some notes.'},octave:{name:'Octave down',values:[-12,0,0,25],text:'A low octave for thickness or a character voice.'}}};
   guidance.harmonizer={interval:['semitones (st)','+3 or +4 is a third above, +7 a fifth, −12 an octave below.'],detune:['cents (ct)','The examples use 0–8 cents.'],delay:[...msGuide,'The examples use 0–15 ms.'],mix:['percent harmony level (%)','The examples use 25–30%.']};
-  const categories=[['Dynamics',['compressor','gate','expander','transient','multiband']],['EQ / frequency',['eq','eqmulti']],['Time and space',['reverb','delay','chorus','imager']],['Pitch',['pitch','harmonizer']],['Mastering and color',['limiter','saturation']],['Combined processors',['sidechain','dynamicEq','deesser']],['Preamps',['preamp']]];
+  const modulationControls = () => [c('rate','Rate',0.1,10,0.1,' Hz',0.5,'Speed of the modulation sweep.'),c('depth','Depth',0,100,1,'%',30,'Amount of movement; device scales vary.'),c('feedback','Feedback',0,90,1,'%',20,'Feeds some processed signal back into the effect, emphasizing its character.'),mixCtl('Blends the effect with the original signal.')];
+  for (const [id,name,intro] of [
+    ['flanger','Flanger','A flanger mixes a short, moving delay with the original, producing sweeping comb-filter notches.'],
+    ['phaser','Phaser','A phaser mixes an all-pass filtered signal with the original, producing moving notches.']
+  ]) {
+    types[id]={name,intro,source:'https://help.izotope.com/nectar2/content/nectar%202%20help%20documentation/fx%20module.htm',common:'Add movement to a guitar, keyboard or vocal; listen in context.',creative:'Automate the effect for a transition, then check the result in mono.',controls:modulationControls(),presets:{neutral:{name:'Gentle sweep',values:[0.5,30,20,30],text:'An illustrative starting point; adjust the sweep and mix by ear.'},wide:{name:'Pronounced sweep',values:[1,60,45,50],text:'A stronger sweep for a deliberate effect; reduce feedback if it dominates.'}}};
+    guidance[id]={rate:['hertz (Hz)','Start around 0.5 Hz and adjust to the music.'],depth:['percent (%)','Start around 30%; device scales differ.'],feedback:['percent (%)','Start around 20% and listen for resonance.'],mix:['percent wet (%)','Start around 30% on an insert; adjust by ear.']};
+  }
+  types.denoise={name:'Noise reduction',intro:'Noise reduction estimates unwanted background noise and reduces it; strong settings can damage the desired sound.',source:'https://downloads.izotope.com/docs/rx6/34-spectral-de-noise/index.html',common:'Reduce steady hiss or room noise after capturing the cleanest recording possible.',creative:'Apply modest reduction in multiple passes and compare with the original.',controls:[c('threshold','Threshold',-80,0,1,' dB',-40,'The level used to distinguish noise from wanted audio; exact behavior differs between devices.'),c('reduction','Reduction',0,30,1,' dB',6,'Maximum reduction in this illustration. Excessive reduction can sound watery or remove quiet detail.'),mixCtl('Blend processed and original audio where the processor offers this control.')],presets:{neutral:{name:'Gentle cleanup',values:[-40,6,100],text:'Learn a noise profile where available; set threshold for the recording and listen for artifacts.'}}};
+  guidance.denoise={threshold:['decibels (dB)','Adjust for the actual noise and desired signal.'],reduction:['decibels (dB)','Begin gently, for example 6 dB, and compare for artifacts.'],mix:mixGuide};
+  types.tape={name:'Tape / vintage emulation',intro:'Tape emulation can add saturation and soft compression, along with changes in frequency response and, on some devices, pitch movement from wow and flutter.',source:'https://www.izotope.com/community/blog/tape-emulation',common:'Try subtle tape color on individual tracks or a mix bus, matching bypassed and processed levels before deciding.',creative:'Use stronger drive or deliberate pitch instability for a worn, vintage texture. Not every tape plugin models wow and flutter.',controls:[c('drive','Drive',0,100,1,'%',10,'Controls how strongly the signal enters the model. Device scales vary; more drive can add saturation and compression.'),c('speed','Tape speed',7.5,30,7.5,' ips',15,'Tape speed affects frequency response and saturation; available speeds and results vary with the model.'),c('wow','Wow / flutter',0,100,1,'%',0,'Adds slow and fast pitch variation if the device supports it. Start at zero for a stable sound.'),c('output','Output',-24,12,0.5,' dB',0,'Adjust output to compare at a similar loudness.'),mixCtl('Blend the processed and original signals when the device offers a mix control.')],presets:{neutral:{name:'Subtle tape color',values:[10,15,0,0,100],text:'Illustrative starting point: adjust drive by ear and match output level. Percentages are not transferable between plugins.'},vintage:{name:'Worn tape character',values:[35,7.5,20,0,100],text:'A creative starting point with more saturation and pitch movement; reduce wow/flutter if the part sounds out of tune.'}}};
+  guidance.tape={drive:['percent of this illustration’s scale (%)','The examples use 10–35%; actual device scales differ.'],speed:['inches per second (ips)','15 ips is a common starting point; compare available speeds by ear.'],wow:['percent of this illustration’s scale (%)','Start at 0% for stable pitch; some devices have separate wow and flutter controls.'],output:guidance.transient.output,mix:mixGuide};
+  const categories=[['Dynamics',['compressor','gate','expander','transient','multiband']],['EQ / frequency',['eq','eqmulti']],['Time and space',['reverb','delay','chorus','flanger','phaser','imager']],['Pitch',['pitch','harmonizer']],['Mastering and color',['limiter','saturation','tape']],['Combined processors',['sidechain','dynamicEq','deesser']],['Cleanup',['denoise']],['Preamps',['preamp']]];
   const host=$('procControls'), help=$('procHelp'), type=$('procType'), preset=$('procPreset');
   type.innerHTML=categories.map(([label,ids])=>`<optgroup label="${label}">${ids.map(id=>`<option value="${id}">${types[id].name}</option>`).join('')}</optgroup>`).join('');
   let current=types.compressor;
@@ -118,7 +130,46 @@
     const A=Math.pow(10,gain/40), x=f/center, real=1-x*x, top=x*A/q, bottom=x/(A*q);
     return 10*Math.log10((real*real+top*top)/(real*real+bottom*bottom));
   }
+  function renderWave() {
+    const host=$('procWaveGraph'), kind=type.value;
+    if (!['compressor','gate','expander','limiter','saturation','delay','reverb','transient','preamp','chorus','flanger','phaser'].includes(kind)) { host.hidden=true; host.innerHTML=''; return; }
+    host.hidden=false;
+    const val=(id,fallback=0)=>Number($('proc_'+id)?.value ?? fallback), db=x=>Math.pow(10,x/20);
+    const count=600, width=600, height=174, center=[43,128], paths=['',''];
+    let envelope=0, gain=1, hold=0, lastInput=0, lastAllpass=0; const history=[], echoes=[];
+    const dt=2/ count, sample=(i)=>{
+      const t=i/count, e=t<.12?.025:t<.42?.78*Math.exp(-(t-.12)*4):t<.55?.025:t<.83?.48*Math.exp(-(t-.55)*2):.025;
+      return e*(Math.sin(i*.61)+.28*Math.sin(i*1.43))/1.28;
+    };
+    for(let i=0;i<count;i++) {
+      const raw=sample(i)*(kind==='preamp' ? .025 : 1), input=raw*db(kind==='limiter'?val('gain'):0), level=Math.abs(input);
+      history.push(raw);
+      envelope=Math.max(level,envelope*Math.exp(-dt/.025));
+      const levelDb=20*Math.log10(Math.max(envelope,1e-6)), threshold=val('threshold',-18);
+      let wanted=1;
+      if(kind==='compressor' && levelDb>threshold) wanted=db((threshold+(levelDb-threshold)/val('ratio',2))-levelDb);
+      if(kind==='gate') { if(levelDb>=threshold) hold=val('hold')/1000; else hold=Math.max(0,hold-dt); wanted=levelDb>=threshold || hold>0 ? 1 : db(-val('range')); }
+      if(kind==='expander' && levelDb<threshold) wanted=db(-Math.min(val('range'),(threshold-levelDb)*(val('ratio',2)-1)));
+      if(kind==='limiter' && levelDb>threshold) wanted=db(threshold-levelDb);
+      const ms=wanted<gain ? (kind==='gate'||kind==='expander'?val('release',150):val('attack',1)) : (kind==='gate'||kind==='expander'?val('attack',5):val('release',150));
+      gain += (wanted-gain)*(1-Math.exp(-dt/Math.max(.001,ms/1000)));
+      let wet=input*gain;
+      if(kind==='compressor') wet*=db(val('makeup'));
+      if(kind==='limiter') wet=Math.max(-db(val('ceiling',-1)),Math.min(db(val('ceiling',-1)),wet));
+      if(kind==='saturation') { const drive=1+val('drive')*.09; wet=Math.tanh(raw*drive)*db(val('output')); }
+      if(kind==='delay') { const d=Math.max(1,Math.round(val('time',375)/1000/dt)); wet=i>=d ? history[i-d]+(echoes[i-d]||0)*val('feedback')/100 : 0; echoes.push(wet); }
+      if(kind==='reverb') { wet=0; const pre=val('predelay')/1000, decay=Math.max(.1,val('decay',1)), size=val('size',50)/100; for(let j=1;j<=12;j++) { const seconds=pre+j*(.025+.045*size), n=i-Math.round(seconds/dt); if(n>=0) wet+=history[n]*Math.exp(-6.9*seconds/decay)*.18; } }
+      if(kind==='transient') { const t=i/count, age=t>=.55 && t<.83 ? (t-.55)*2 : t>=.12 && t<.42 ? (t-.12)*2 : Infinity; const attackWeight=Math.exp(-age/.025), sustainWeight=age===Infinity ? 0 : 1-attackWeight; wet=raw*db(val('attack')*attackWeight+val('sustain')*sustainWeight+val('output')); }
+      if(kind==='preamp') wet=raw*db(val('gain')+val('output'));
+      if(kind==='chorus'||kind==='flanger') { const rate=val('rate',.5), depth=val('depth')/100, base=kind==='chorus'?val('delay',15)/1000:.003, sweep=kind==='chorus'?.008:.0025, n=i-(base+sweep*depth*Math.sin(2*Math.PI*rate*i*dt))/dt, a=Math.floor(n), f=n-a; const at=k=>k>=0 ? (history[k]||0)+(echoes[k]||0)*(kind==='flanger'?val('feedback')/100:0) : 0; wet=n<0?0:at(a)*(1-f)+at(Math.min(i,a+1))*f; echoes.push(wet); }
+      if(kind==='phaser') { const depth=val('depth')/100, phase=Math.sin(2*Math.PI*val('rate',.5)*i*dt), a=Math.max(-.9,Math.min(.9,.4+phase*depth*.45)), feedback=val('feedback')/100; const x=raw+lastAllpass*feedback; wet=-a*x+lastInput+a*lastAllpass; lastInput=x; lastAllpass=wet; }
+      const mix=val('mix',100)/100, out=raw*(1-mix)+wet*mix;
+      [raw,out].forEach((v,j)=>{const y=center[j]-Math.max(-1,Math.min(1,v))*34; paths[j]+=(i?'L':'M')+(i*width/(count-1)).toFixed(1)+','+y.toFixed(1);});
+    }
+    host.innerHTML=`<strong>Before / after waveform</strong><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Illustrative before and after waveform for ${current.name}"><line x1="0" x2="600" y1="43" y2="43" stroke="var(--rule)"/><line x1="0" x2="600" y1="128" y2="128" stroke="var(--rule)"/><path class="procWaveBefore" d="${paths[0]}" fill="none" stroke="var(--mute)"/><path class="procWaveAfter" d="${paths[1]}" fill="none" stroke="var(--mic)"/><text x="4" y="12" fill="var(--ink)" font-size="11">Before</text><text x="4" y="97" fill="var(--ink)" font-size="11">After</text></svg><div class="m">Synthetic example on a shared scale; responds to modeled controls. This is an approximation, not your recording or an exact plugin simulation${kind==='compressor' ? '; knee is not modeled' : kind==='limiter' ? '; not a true-peak measurement' : kind==='saturation' ? '; tone is not modeled' : kind==='delay' ? '; high cut is not modeled' : kind==='reverb' ? '; damping and low cut are not modeled' : kind==='preamp' ? '; high-pass filter and hardware clipping are not modeled' : kind==='transient' ? '; attack and sustain are approximated on known example hits' : ['chorus','flanger','phaser'].includes(kind) ? '; modulation is a simplified mono example' : ''}. The plot limits displayed amplitude to ±1. No audio is processed.</div>`;
+  }
   function renderGraph(){
+    renderWave();
     const host=$('procEqGraph'), kind=type.value;
     if(!['eq','eqmulti','dynamicEq'].includes(kind)){host.hidden=true;host.innerHTML='';return;}
     host.hidden=false;

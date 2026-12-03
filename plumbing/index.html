@@ -216,7 +216,7 @@ label.f{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--mu
  </div>
  <div id="toolbar" role="toolbar" aria-label="Quick actions">
   <button id="fix" class="pri" title="Re-route trench, supply and vents. Fixtures do not move.">Fix routing</button>
-  <label class="chk" for="auto"><input type="checkbox" id="auto"> Auto fix</label><span id="fixmsg" class="m"></span>
+  <label class="chk" for="auto"><input type="checkbox" id="auto"> Auto fix</label><span id="fixmsg" class="m"></span><span id="manualWarning" class="m" role="status"></span>
   <span class="tsep"></span>
   <button id="addToilet">+ Toilet</button><button id="addShower">+ Shower</button><button id="addSink">+ Sink</button><button id="addDoor">+ Door</button>
   <span class="tsep"></span>
@@ -258,6 +258,7 @@ label.f{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--mu
  <div class="win" data-id="sel" data-title="Selected">
   <div id="props" class="props"></div>
   <div id="read"></div>
+  <div style="margin:8px 0"><label for="routeEdit">Manual route</label> <select id="routeEdit"><option value="drain">Drain trench</option><option value="cold">Cold water</option><option value="hot">Hot water</option><option value="vent">Vent</option><option value="elec">Electrical cable</option></select> <button id="routeClear">Return selected system to automatic</button><p class="note">Choose a system, then hold Ctrl and drag a run in the 2D plan. Ctrl+double-click adds or removes a bend. Manual runs stay pinned when using Fix routing.</p><span id="routeStatus" class="note"></span></div>
   <div id="mdBox" hidden style="margin-top:10px"><div class="note"><b>Trench routing is manual</b> and pinned. Fix routing and Auto fix will not move it.</div><div class="props" style="margin-top:6px"><button id="mdStrP">Straighten</button> <button id="mdClrP">Remove manual status</button></div></div>
   <p class="note" style="margin:10px 0 0">Trench: hold Ctrl and drag any pipe section to route it by hand. Ctrl+double-click a pipe adds an elbow; Ctrl+double-click an elbow removes it.</p><button id="mdStrB" hidden></button><button id="mdClrB" hidden></button>
   <div id="heights" hidden><div class="note" style="margin:10px 0 2px"><b>Heights above the slab</b></div><div id="leg3" class="note"></div></div>
@@ -315,6 +316,7 @@ label.f{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--mu
  </div>
  <div class="win" data-id="shop" data-title="Shopping list">
   <div id="shopList"></div>
+  <details style="margin-top:10px"><summary>Project checklist</summary><div id="projectChecklist"></div></details>
   <div style="margin-top:8px"><button id="shopPrint" class="pri">Print list</button> <button id="shopTxt">Save .txt</button> <button id="shopCopy">Copy</button> <span id="shopCopied" class="note"></span></div>
  </div>
 
@@ -392,9 +394,9 @@ function eRoutes(){
   function cable(circ,t,from,to,start,tp,ord,endDev){
     var pts=[];if(start.dev){pts.push(topPt(start.dev))}else pts.push([start.x,lvl,start.y]);
     var sp=start.dev?tgtPlan(start.dev):start;pts.push([sp.x,lvl,sp.y]);
-    var pl=orth(sp,tp,ord);for(var i=1;i<pl.length;i++)pts.push([pl[i].x,lvl,pl[i].y]);
+    var pl=orth(sp,tp,ord),cid=circ+':'+(start.dev?start.dev.id:'feed')+'>'+endDev.id;pl=manualCable(cid,sp,tp,pl);for(var i=1;i<pl.length;i++)pts.push([pl[i].x,lvl,pl[i].y]);
     pts.push(topPt(endDev));var len=0;for(var j=1;j<pts.length;j++)len+=Math.hypot(pts[j][0]-pts[j-1][0],pts[j][1]-pts[j-1][1],pts[j][2]-pts[j-1][2]);
-    out.cab.push({c:circ,t:t,from:from,to:to,pts:pts,len:len+16})}
+    out.cab.push({c:circ,t:t,from:from,to:to,id:cid,plan:pl,source:sp,target:tp,pts:pts,len:len+16})}
   var rc=E.dev.filter(function(d){return d.k==='recep'}),prev={x:E.srcA.x,y:E.srcA.y};
   rc.forEach(function(d,i){cable('A','12/2',i?'receptacle':'feed A','receptacle',i?{dev:rc[i-1]}:prev,tgtPlan(d),E.ordA,d)});
   var sw=E.dev.filter(function(d){return d.k==='switch'}),li=E.dev.filter(function(d){return d.k==='light'}),fa=E.dev.filter(function(d){return d.k==='fan'}),ch=sw.concat(li,fa),st=null;
@@ -626,16 +628,16 @@ function pipesSvg(){
     if(L>9)h+='<text x="'+((s[0]+s[2])/2+2.5)+'" y="'+((s[1]+s[3])/2)+'" class="t s" style="font-size:1.6px" pointer-events="none">'+dia+'″</text>'});
   DDc.tees.forEach(function(p){h+='<circle cx="'+p.x+'" cy="'+p.y+'" r="1.7" fill="var(--panel)" stroke="var(--drain)" stroke-width=".5" pointer-events="none"/>'});
   return h}
-function sigNow(){return JSON.stringify(['r9',S.mdrain||0,S.lvl,S.vo,S.ventMode,S.ventType,S.W,S.D,S.dw,S.ceil,S.tie,S.pit.x,S.pit.y,S.pit.inlet,S.sup,S.heater,S.ventTie,S.tieB,S.items.map(function(i){return[i.id,i.type,i.cx,i.cy,i.rot,i.w,i.d,i.cut,i.rough]})])}
+function sigNow(){return JSON.stringify(['r10',S.mdrain||0,S.mroutes||0,S.lvl,S.vo,S.ventMode,S.ventType,S.W,S.D,S.dw,S.ceil,S.tie,S.pit.x,S.pit.y,S.pit.inlet,S.sup,S.heater,S.ventTie,S.tieB,S.items.map(function(i){return[i.id,i.type,i.cx,i.cy,i.rot,i.w,i.d,i.cut,i.rough]})])}
 function LVL(){var H=S.ceil,o=S.lvl||'vch',hs=[H+7.5,H+5,H+2.5],r={};o.split('').forEach(function(k,i){r[k]=hs[i]});return r}
 function ventPos(u){var w=u.key.charAt(0),al=(w==='F'||w==='S'),ts=al?S.ventTie.x:S.ventTie.y,s0=al?u.x:u.y,vo=(S.vo===undefined||S.vo==='auto')?(ts>=s0?4.5:-4.5):S.vo;return{x:u.x+(al?vo:0),y:u.y+(al?0:vo)}}
 
 /* ---- manual trench routing: a stored graph (free bends, fixed fixture drains and the pit tie) of axis-aligned pipe edges ---- */
 function mdNode(G,id){for(var i=0;i<G.n.length;i++)if(G.n[i].id===id)return G.n[i];return null}
 function mdNextId(G){var m=0;G.n.forEach(function(n){if(n.id>=m)m=n.id+1});return m}
-function mdLive(G,recs){var tp=tieP(),L={};G.n.forEach(function(n){if(n.f==='tie')L[n.id]={x:tp.x,y:tp.y};else if(n.f){var r=recs.filter(function(x){return x.id===n.f})[0];L[n.id]=r?{x:r.dp.x,y:r.dp.y}:{x:n.x,y:n.y}}else L[n.id]={x:n.x,y:n.y}});return L}
-function mdFromAuto(R){
-  var D=R.drain,tp=tieP(),N={},nodes=[],K=function(x,y){return Math.round(x*100)+','+Math.round(y*100)};
+function mdLive(G,recs,tie){var tp=tie||tieP(),L={};G.n.forEach(function(n){if(n.f==='tie')L[n.id]={x:tp.x,y:tp.y};else if(n.f){var r=recs.filter(function(x){return x.id===n.f})[0];L[n.id]=r?{x:r.dp.x,y:r.dp.y}:{x:n.x,y:n.y}}else L[n.id]={x:n.x,y:n.y}});return L}
+function mdFromAuto(R,tie){
+  var D=R.drain,tp=tie||tieP(),N={},nodes=[],K=function(x,y){return Math.round(x*100)+','+Math.round(y*100)};
   function node(x,y){var k=K(x,y);if(!N[k]){N[k]={id:nodes.length,x:Math.round(x*100)/100,y:Math.round(y*100)/100,f:null};nodes.push(N[k])}return N[k]}
   D.segs.forEach(function(s){node(s[0],s[1]);node(s[2],s[3])});
   R.recs.forEach(function(r){node(r.dp.x,r.dp.y)});node(tp.x,tp.y);
@@ -671,14 +673,14 @@ function mdClean(G){
     var sn={};G.e=G.e.filter(function(e){var k=Math.min(e[0],e[1])+'-'+Math.max(e[0],e[1]);if(sn[k]){ch=true;return false}sn[k]=1;return true})}
   G.n=G.n.filter(function(n){return n.f||G.e.some(function(e){return e[0]===n.id||e[1]===n.id})});
   return G}
-function mdBake(G,recs){
-  var L=mdLive(G,recs);
+function mdBake(G,recs,tie){
+  var L=mdLive(G,recs,tie);
   G.e.slice().forEach(function(e){var a=mdNode(G,e[0]),b=mdNode(G,e[1]),P=L[a.id],Q=L[b.id];
     if(Math.abs(P.x-Q.x)<.01||Math.abs(P.y-Q.y)<.01)return;
     var am=a.f&&(Math.abs(a.x-P.x)>.01||Math.abs(a.y-P.y)>.01),bm=b.f&&(Math.abs(b.x-Q.x)>.01||Math.abs(b.y-Q.y)>.01),m;
     if(am&&!bm)m=e[3]==='v'?{x:Q.x,y:P.y}:{x:P.x,y:Q.y};else if(bm&&!am)m=e[3]==='v'?{x:P.x,y:Q.y}:{x:Q.x,y:P.y};else m=e[3]==='v'?{x:P.x,y:Q.y}:{x:Q.x,y:P.y};
     var nn={id:mdNextId(G),x:m.x,y:m.y,f:null};G.n.push(nn);var ob=e[1];e[1]=nn.id;G.e.push([nn.id,ob,e[2],e[3]==='v'?'h':'v'])});
-  G.n.forEach(function(n){var p=L[n.id];n.x=p.x;n.y=p.y});return G}
+  G.n.forEach(function(n){var p=L[n.id];if(p){n.x=p.x;n.y=p.y}});return G}
 function mdSplit(G,ei,pt){
   var E=G.e[ei],a=mdNode(G,E[0]),b=mdNode(G,E[1]),nx=E[3]==='h'?Math.max(Math.min(a.x,b.x),Math.min(Math.max(a.x,b.x),pt.x)):a.x,ny=E[3]==='v'?Math.max(Math.min(a.y,b.y),Math.min(Math.max(a.y,b.y),pt.y)):a.y;
   nx=Math.round(nx*2)/2;ny=Math.round(ny*2)/2;if(E[3]==='h')ny=a.y;else nx=a.x;
@@ -700,8 +702,8 @@ function mdStraighten(G){
           var ei=G.e.indexOf(ea[0]),off=e[3]==='h'?(b.x-a.x):(b.y-a.y);mdDrag(G,ei,off);mdClean(G);ch=true;break}}}}
   var go=true;while(go){go=false;G.n.slice().forEach(function(n){if(go||n.f)return;var es=G.e.filter(function(e){return e[0]===n.id||e[1]===n.id});if(es.length===2&&es[0][3]===es[1][3]){if(mdRemove(G,n.id))go=true}})}
   return mdClean(G)}
-function mdBuild(recs,uq,al){
-  var G=S.mdrain,tp=tieP(),L={},ok=true;
+function mdBuild(recs,uq,al,graph,tie){
+  var G=graph||S.mdrain,tp=tie||tieP(),L={},ok=true;
   G.n.forEach(function(n){if(n.f==='tie')L[n.id]={x:tp.x,y:tp.y};else if(n.f){var r=recs.filter(function(x){return x.id===n.f})[0];if(!r){ok=false;return}L[n.id]={x:r.dp.x,y:r.dp.y}}else L[n.id]={x:n.x,y:n.y}});
   if(!ok)return null;
   uq.forEach(function(u){if(!G.n.some(function(n){return n.f===recs[u.i].id}))ok=false});if(!G.n.some(function(n){return n.f==='tie'}))ok=false;if(!ok)return null;
@@ -718,7 +720,30 @@ function mdBuild(recs,uq,al){
   var dist={},todo=[K(tp.x,tp.y)];dist[todo[0]]=0;
   while(todo.length){todo.sort(function(x,y){return dist[x]-dist[y]});var u=todo.shift();(adj[u]||[]).forEach(function(v){var nd=dist[u]+v.w;if(dist[v.k]===undefined||nd<dist[v.k]-1e-9){dist[v.k]=nd;todo.push(v.k)}})}
   var runs=recs.map(function(r){var d=dist[K(r.dp.x,r.dp.y)];return d===undefined?1e5:d});
+  if(runs.some(function(d){return d===1e5}))return null;
   return{mode:S.mode||'v',c:0,jj:[],segs:segs,total:total,runs:runs,el:el,te:te,cost:total,alias:al.map(function(j){return uq[j].i}),manual:true}}
+/* Manual trees share the same connected-graph editor as the trench. Endpoints follow their fixtures. */
+function manualSpec(kind,R){
+  if(!R)return null;var pts,tie,D=R[kind];
+  if(kind==='vent'){pts=R.ups.filter(function(u){return u.vent}).map(function(u){return{id:u.key,dp:ventPos(u)}});tie=S.ventTie}
+  else if(kind==='cold'){pts=R.ups.map(function(u){return{id:u.key,dp:{x:u.x,y:u.y}}});tie=S.sup}
+  else if(kind==='hot'){pts=R.ups.filter(function(u){return u.hot}).map(function(u){return{id:u.key,dp:{x:u.x,y:u.y}}});tie=S.heater}
+  else return null;
+  if(!D||!pts.length)return null;return{kind:kind,recs:pts,tie:tie,route:D}}
+function manualBuild(f,g){var uq=f.recs.map(function(r,i){return{dp:r.dp,i:i}}),al=f.recs.map(function(r,i){return i});return mdBuild(f.recs,uq,al,g,f.tie)}
+function manualGraph(f){var g=S.mroutes&&(f.kind.indexOf('elec:')===0?(S.mroutes.elec||{})[f.kind.slice(5)]:S.mroutes[f.kind]);if(g){g=mdClone(g);mdBake(g,f.recs,f.tie);return g}return mdFromAuto({drain:f.route,recs:f.recs},f.tie)}
+function cableSpec(c){if(!c||!c.plan||c.plan.length<2)return null;var segs=[];for(var i=1;i<c.plan.length;i++)segs.push([c.plan[i-1].x,c.plan[i-1].y,c.plan[i].x,c.plan[i].y,0]);return{kind:'elec:'+c.id,recs:[{id:'end',dp:c.target}],tie:c.source,route:{segs:segs}}}
+function manualCable(id,start,end,plan){
+  var g=S.mroutes&&S.mroutes.elec&&S.mroutes.elec[id];if(!g)return plan;
+  var f={kind:'elec:'+id,recs:[{id:'end',dp:end}],tie:start,route:{segs:[]}},built=manualBuild(f,g);if(!built)return plan;
+  function key(x,y){return Math.round(x*100)+','+Math.round(y*100)}var adj={},points={};built.segs.forEach(function(s){var a=key(s[0],s[1]),b=key(s[2],s[3]);points[a]={x:s[0],y:s[1]};points[b]={x:s[2],y:s[3]};(adj[a]=adj[a]||[]).push(b);(adj[b]=adj[b]||[]).push(a)});
+  var root=key(start.x,start.y),goal=key(end.x,end.y),q=[root],prev={};prev[root]=null;while(q.length&&prev[goal]===undefined){var k=q.shift();(adj[k]||[]).forEach(function(n){if(prev[n]===undefined){prev[n]=k;q.push(n)}})}if(prev[goal]===undefined)return plan;var path=[],k=goal;while(k!==null){path.push(points[k]||start);k=prev[k]}return path.reverse()}
+function manualSet(f,g){S.mroutes=S.mroutes||{};if(f.kind.indexOf('elec:')===0){S.mroutes.elec=S.mroutes.elec||{};S.mroutes.elec[f.kind.slice(5)]=g}else S.mroutes[f.kind]=g}
+function manualFind(p,kind){var R=S.routes,arr=[];if(kind==='elec'){eRoutes().cab.forEach(function(c){var f=cableSpec(c);if(f)arr.push(f)})}else{var f=manualSpec(kind,R);if(f)arr.push(f)}
+  var best=null,bd=1e9;arr.forEach(function(f){var g=manualGraph(f),l=mdLive(g,f.recs,f.tie),ei=mdPick(p,g,l);if(ei===null)return;var e=g.e[ei],a=l[e[0]],b=l[e[1]],d=dseg(p,[a.x,a.y],[b.x,b.y]);if(d<bd){bd=d;best={f:f,g:g,l:l,ei:ei}}});return best}
+function manualIssues(){var m=S.mroutes||{},issues=[];['cold','hot','vent'].forEach(function(k){if(!m[k])return;var f=manualSpec(k,S.routes);if(!f||!manualBuild(f,m[k]))issues.push(k)});var cables=eRoutes().cab;Object.keys(m.elec||{}).forEach(function(id){var c=cables.filter(function(c){return c.id===id})[0],f=c&&cableSpec(c);if(!f||!manualBuild(f,m.elec[id]))issues.push('electrical')});return issues}
+function manualStatus(){var warning=$('#manualWarning');if(warning){var issues=manualIssues();warning.textContent=issues.length?'Manual '+issues.join(', ')+' route needs review; automatic route shown.':''}var sel=$('#routeEdit');if(!sel)return;var k=sel.value,m=S.mroutes||{},n=k==='elec'?Object.keys(m.elec||{}).length:(m[k]?1:0),invalid=false;if(n&&k!=='elec'&&k!=='drain'){var f=manualSpec(k,S.routes);invalid=!f||!manualBuild(f,m[k])}if(n&&k==='elec'){var cables=eRoutes().cab;invalid=Object.keys(m.elec||{}).some(function(id){var c=cables.filter(function(c){return c.id===id})[0];return !c||!cableSpec(c)||!manualBuild(cableSpec(c),m.elec[id])})}$('#routeStatus').textContent=k==='drain'?(S.mdrain?'Trench is pinned.':'Trench is automatic.'):(invalid?'Manual route needs review: endpoints changed; automatic route shown.':n?n+' manual '+(k==='elec'?'cable(s)':'network')+' pinned.':'Automatic routing.');}
+$('#routeEdit').onchange=manualStatus;$('#routeClear').onclick=function(){var k=$('#routeEdit').value;if(k==='drain'){mdClear();manualStatus();return}if(S.mroutes)delete S.mroutes[k];S.routes=null;colCache={k:''};render();save();manualStatus()};
 function mdSvg(){
   if(!S.mdrain)return'';var h='',G=S.mdrain,L=mdLive(G,S.routes.recs),top=null;
   G.n.forEach(function(n){if(n.f)return;var p=L[n.id];h+='<circle cx="'+p.x+'" cy="'+p.y+'" r="1.25" fill="var(--panel)" stroke="#5b9bff" stroke-width=".5" pointer-events="none"/>';if(!top||p.y<top.y)top=p});
@@ -783,6 +808,7 @@ function computeRoutes(){
   if(Dt)Dt.segs=drainSizes(Dt.segs,recs,tieP());
   R.drain=Dt;
   R.vent=treeBest(ups.filter(function(u){return u.vent}).map(ventPos),S.ventTie);R.cold=treeBest(ups,S.sup);R.hot=treeBest(hots,S.heater);
+  ['vent','cold','hot'].forEach(function(k){var f=manualSpec(k,R),g=S.mroutes&&S.mroutes[k];if(f&&g){var m=manualBuild(f,g);if(m)R[k]=m}});
   return R}
 function ensureRoutes(){
   var s=sigNow();
@@ -941,7 +967,7 @@ function render(){
   h+='<g class="mk"><rect data-m="sup" x="'+(S.sup.x-2.5)+'" y="'+(S.sup.y-2.5)+'" width="5" height="5" fill="var(--panel)" stroke="var(--cold)" stroke-width=".7"/><text x="'+S.sup.x+'" y="'+(S.sup.y+.8)+'" text-anchor="middle" class="t s" pointer-events="none">PEX</text></g>';
   h+='<text x="'+S.sup.x+'" y="'+(S.sup.y+6.5)+'" text-anchor="middle" class="t s m" pointer-events="none">supply drop</text>';
   svg.innerHTML=h;try{labels2()}catch(e){}try{var fb=fitBox();$('#zpct').textContent=Math.round(fb.w/Z.vb.w*100)+'%'}catch(e){}try{elecPanel()}catch(e){}inwallPanel();sched3();if(typeof shopPanel==='function')try{shopPanel();inspPanel()}catch(e){}
-  readouts(T);
+  readouts(T);if(typeof manualStatus==='function')manualStatus();
 }
 
 /* panel */
@@ -1043,7 +1069,7 @@ $('#fix').onclick=function(){
   var old=S.routes?JSON.stringify([S.routes.drain,S.routes.cold,S.routes.hot,S.routes.vent]):'';
   S.routes=computeRoutes();var ob=null;try{ob=optimizeRoutes()}catch(e){}var n=S.routes;if(n.drain){S.mode=n.drain.mode;$('#modeSel').value=S.mode}
   var chg=old!==JSON.stringify([n.drain,n.cold,n.hot,n.vent]);render();save();
-  $('#fixmsg').textContent=(chg?'Re-routed. ':'Already up to date. ')+'Trench '+fi(n.drain?n.drain.total:0)+', '+(n.drain?n.drain.el.length:0)+' elbows, '+(n.drain?n.drain.te.length:0)+' wyes.'+(ob?(ob.n?' '+ob.n+' pipe crossing(s) left, see Inspector.':' No pipe collisions.'):'');};
+  $('#fixmsg').textContent=(chg?'Re-routed. ':'Already up to date. ')+(ob&&ob.manual?'Manual routes pinned; automatic optimization skipped. ':'')+'Trench '+fi(n.drain?n.drain.total:0)+', '+(n.drain?n.drain.el.length:0)+' elbows, '+(n.drain?n.drain.te.length:0)+' wyes.'+(ob?(ob.manual?' See Inspector for collision checks.':ob.n?' '+ob.n+' pipe crossing(s) left, see Inspector.':' No pipe collisions.'):'');};
 $('#auto').onchange=function(e){S.auto=e.target.checked;render();save()};
 document.addEventListener('keydown',function(e){
   if(/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))return;
@@ -1060,12 +1086,12 @@ $('#addToilet').onclick=function(){add('toilet')};$('#addShower').onclick=functi
 $('#reset').onclick=function(){S=startLayout();S.items.forEach(function(i){var n=parseInt(String(i.id).slice(1),10);if(n>=uid)uid=n+1});migrate();sync();props();render();save()};
 $('#resetBuiltin').onclick=function(){S=fresh();S.items.forEach(function(i){var n=parseInt(String(i.id).slice(1),10);if(n>=uid)uid=n+1});migrate();sync();props();render();save()};
 function layNote(m){var b=$('#saveLay');if(!b)return;var o=b.textContent;b.textContent=m;setTimeout(function(){b.textContent='Save layout'},2600)}
-$('#saveLay').onclick=function(){var txt=JSON.stringify(JSON.parse(snapStr()),null,1),fn='bathplan-layout.json';
+$('#saveLay').onclick=function(){var backup=JSON.parse(snapStr());backup.plannerProject={version:1,shopping:SHOPST};var txt=JSON.stringify(backup,null,1),fn='bathplan-layout.json';
   try{localStorage.setItem(DEFKEY,snapStr())}catch(e){}
   function viaLink(){try{var b=new Blob([txt],{type:'application/json'}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=fn;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},1500);layNote('Saved as default + file')}catch(e){layNote('Default saved (no file)')}}
   viaLink()};
 $('#loadLay').onclick=function(){$('#loadFile').click()};
-$('#loadFile').onchange=function(e){var f=e.target.files&&e.target.files[0];if(!f)return;var r=new FileReader();r.onload=function(){try{var o=JSON.parse(r.result);if(!o||!o.items||!o.items.length)throw 0;S=o;S.sel=null;S.routes=null;S.items.forEach(function(i){var n=parseInt(String(i.id).slice(1),10);if(n>=uid)uid=n+1});migrate();try{localStorage.setItem(DEFKEY,snapStr())}catch(x){}sync();props();render();save();layNote('Layout loaded')}catch(x){layNote('Not a layout file')}e.target.value=''};r.readAsText(f)};
+$('#loadFile').onchange=function(e){var f=e.target.files&&e.target.files[0];if(!f)return;var r=new FileReader();r.onload=function(){try{var o=JSON.parse(r.result);if(!o||!o.items||!o.items.length)throw 0;if(o.plannerProject&&o.plannerProject.version===1&&o.plannerProject.shopping){SHOPST=normalizeShop(o.plannerProject.shopping);shopSave()}delete o.plannerProject;S=o;S.sel=null;S.routes=null;S.items.forEach(function(i){var n=parseInt(String(i.id).slice(1),10);if(n>=uid)uid=n+1});migrate();try{localStorage.setItem(DEFKEY,snapStr())}catch(x){}sync();props();render();save();layNote('Layout loaded')}catch(x){layNote('Not a layout file')}e.target.value=''};r.readAsText(f)};
 [['pitD',function(v){S.pit.dia=v}],['pitH',function(v){S.pit.depth=v}],['pitI',function(v){S.pit.inlet=v}],['ceil',function(v){S.ceil=v}]].forEach(function(m){$('#'+m[0]).addEventListener('input',function(e){var v=parseFloat(e.target.value);if(v>0){m[1](v);render();save()}})});
 function sync(){if(typeof L3!=='undefined'&&L3&&S.ly){L3.drain=S.ly.drain!==false;L3.water=S.ly.water!==false;L3.vent=S.ly.vent!==false;L3.fix=S.ly.fix!==false}var _lf=$('#lyFix');if(_lf)_lf.checked=S.ly.fix!==false;var _fm=$('#fixMode');if(_fm)_fm.value=S.fixMode||'hide';var _le=$('#lyElec');if(_le)_le.checked=S.ly.elec!==false;var _vt=$('#ventType');if(_vt)_vt.value=S.ventType||'pipe';var _vm=$('#ventMode');if(_vm)_vm.value=S.ventMode||'ind';var _lr=$('#lyRain');if(_lr)_lr.checked=S.ly.rain!==false;$('#pitD').value=S.pit.dia;$('#pitH').value=S.pit.depth;$('#pitI').value=S.pit.inlet;$('#ceil').value=S.ceil;$('#rw').value=S.W;$('#rd').value=S.D;$('#rdw').value=S.dw;$('#tieSel').value=S.tie;$('#modeSel').value=S.mode;$('#lyDrain').checked=S.ly.drain;$('#lyWater').checked=S.ly.water;$('#lyClear').checked=S.ly.clear;$('#lyGhost').checked=S.ly.ghost;$('#lyVent').checked=S.ly.vent;$('#lyPipes').checked=S.ly.pipes;$('#auto').checked=S.auto;if(typeof updAll==='function')try{updAll()}catch(e){}}
 [['rw','W'],['rd','D'],['rdw','dw']].forEach(function(m){$('#'+m[0]).addEventListener('input',function(e){var v=parseFloat(e.target.value);if(v>=0&&(m[1]==='dw'||v>=20)){S[m[1]]=v;render();save()}})});
@@ -1353,6 +1379,7 @@ function colState(){
   return colCache}
 function optimizeRoutes(){
   if(typeof THREE==='undefined')return null;
+  if(S.mroutes&&(S.mroutes.cold||S.mroutes.hot||S.mroutes.vent||Object.keys(S.mroutes.elec||{}).length)){return {n:colState()&&colState().c?colState().c.length:0,manual:true}}
   var oL=S.lvl,oV=S.vo,best=null;
   ['vch','vhc','cvh','chv','hvc','hcv'].forEach(function(l,li){['auto',-4.5,4.5].forEach(function(v,vi){
     S.lvl=l;S.vo=v;try{S.routes=computeRoutes();DDc=drainDraw();build3(true);var n=collide().length,sc=n*100+(S.routes.vent?S.routes.vent.el.length*3:0)+li*.1+vi*.05;
@@ -1669,28 +1696,36 @@ var CATS=[['Fan & duct',/exhaust fan|duct|wall cap|foil tape/i],['Electrical',/N
   ['Traps, valves & fixtures',/P-trap|flange|wax ring|closet bend|shower drain|mixing valve|trim kit|rain showerhead|angle stop|hammer arrestor|air admittance|drain body/i],
   ['Drain & vent fittings',/elbow|wye|tee|coupling|cleanout|test plug|sanitary/i]];
 function catOf(t){for(var i=0;i<CATS.length;i++)if(CATS[i][1].test(t))return CATS[i][0];return'Supplies & fasteners'}
-var SHOPKEY=KEY+'-shop',SHOPST={mode:'cat',closed:{},ck:{}};
-try{var _sv=JSON.parse(localStorage.getItem(SHOPKEY));if(_sv)SHOPST=Object.assign(SHOPST,_sv)}catch(e){}
+var SHOPKEY=KEY+'-shop',SHOPST;
+function normalizeShop(v){v=v&&typeof v==='object'?v:{};return Object.assign({mode:'cat',closed:{},ck:{},have:{},details:{},custom:[],tasks:{},neededOnly:false},v,{closed:v.closed||{},ck:v.ck||{},have:v.have||{},details:v.details||{},custom:Array.isArray(v.custom)?v.custom:[],tasks:v.tasks||{}})}
+try{SHOPST=normalizeShop(JSON.parse(localStorage.getItem(SHOPKEY)))}catch(e){SHOPST=normalizeShop(null)}
+function shopEsc(v){return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')}
 function shopSave(){try{localStorage.setItem(SHOPKEY,JSON.stringify(SHOPST))}catch(e){}}
 var SYSNAME={'Drain (under the slab)':'Drain','Vent':'Vent','Water':'Water','Electrical':'Electrical','Also grab':'Supplies'};
 function shopGroups(){
-  var o=shop(),g={},order=[];
-  o.sec.forEach(function(s){s.rows.forEach(function(r){var nm=SHOPST.mode==='cat'?catOf(r[1]):s.name;if(!g[nm]){g[nm]=[];order.push(nm)}g[nm].push({sys:s.name,r:r})})});
-  if(SHOPST.mode==='cat'){var pref=['Pipe & tubing','Drain & vent fittings','PEX fittings & hardware','Traps, valves & fixtures','Electrical','Fan & duct','Supplies & fasteners'];order.sort(function(a,b){return pref.indexOf(a)-pref.indexOf(b)})}
+  var o=shop(),g={},order=[],seen={},migrated=false;
+  if(SHOPST.custom.length)o.sec.push({name:'Custom',rows:SHOPST.custom.map(function(c){return [c.qty,c.name,'',0,1,c.id]})});
+  o.sec.forEach(function(s){s.rows.forEach(function(r){var base=s.name+'|'+r[1],num=seen[base]||0;seen[base]=num+1;var key=r[5]?'custom-'+r[5]:encodeURIComponent(base+'|'+num),nm=s.name==='Custom'?'Custom items':SHOPST.mode==='cat'?catOf(r[1]):s.name;if(SHOPST.ck[r[1]]&&!SHOPST.ck[key]){SHOPST.ck[key]=1;migrated=true}if(!g[nm]){g[nm]=[];order.push(nm)}g[nm].push({sys:s.name,r:r,key:key,custom:!!r[5]})})});
+  if(migrated){o.sec.forEach(function(s){s.rows.forEach(function(r){delete SHOPST.ck[r[1]]})});shopSave()}
+  if(SHOPST.mode==='cat'){var pref=['Pipe & tubing','Drain & vent fittings','PEX fittings & hardware','Traps, valves & fixtures','Electrical','Fan & duct','Supplies & fasteners','Custom items'];order.sort(function(a,b){return pref.indexOf(a)-pref.indexOf(b)})}
   return{o:o,g:g,order:order}}
+function shopHave(x){return SHOPST.ck[x.key]?x.r[0]:Math.max(0,Number(SHOPST.have[x.key])||0)}
+function shopNeed(x){return Math.max(0,x.r[0]-shopHave(x))}
+function shopDetail(x){return SHOPST.details[x.key]||{}}
+function shopPrice(x){var p=shopDetail(x).price;return p!==undefined&&p!==''&&isFinite(Number(p))?Math.max(0,Number(p)):x.r[3]}
+function shopTotal(G,remaining){var n=0;G.order.forEach(function(nm){G.g[nm].forEach(function(x){n+=(remaining?shopNeed(x):x.r[0])*shopPrice(x)})});return n}
 function shopPanel(){
-  var G=shopGroups(),o=G.o,h='<div class="shop"><div class="shopbar"><label>Group by <select id="shopMode"><option value="cat"'+(SHOPST.mode==='cat'?' selected':'')+'>Store category</option><option value="sys"'+(SHOPST.mode==='sys'?' selected':'')+'>System</option></select></label><button id="shopOpen">Expand all</button><button id="shopShut">Collapse all</button></div>',el=$('#shopList');if(!el)return;
+  var G=shopGroups(),o=G.o,h='<div class="shop"><div class="shopbar"><label>Group by <select id="shopMode"><option value="cat"'+(SHOPST.mode==='cat'?' selected':'')+'>Store category</option><option value="sys"'+(SHOPST.mode==='sys'?' selected':'')+'>System</option></select></label><button id="shopOpen">Expand all</button><button id="shopShut">Collapse all</button></div><label class="chk"><input type="checkbox" id="shopNeeded"'+(SHOPST.neededOnly?' checked':'')+'> Show only items still needed</label><p class="note">Enter how many you have, or check the box when you have them all. Saved in this browser and in layout backups.</p>',el=$('#shopList');if(!el)return;
   if(!o.sec.length){el.innerHTML='<p class="note">Add fixtures to see a list.</p>';return}
-  G.order.forEach(function(nm){var rows=G.g[nm],sub=0,done=0;rows.forEach(function(x){sub+=x.r[0]*x.r[3];if(SHOPST.ck[x.r[1]])done++});var cl=SHOPST.closed[nm];
-    h+='<div class="sh" data-g="'+nm.replace(/"/g,'&quot;')+'"><span class="car">'+(cl?'▸':'▾')+'</span><b>'+nm+'</b><span class="cnt">'+done+'/'+rows.length+'</span><span class="sub">'+money(sub)+'</span></div>';
-    if(!cl){h+='<table>';rows.forEach(function(x){var r=x.r;
-      h+='<tr'+(SHOPST.ck[r[1]]?' class="got"':'')+'><td class="ck"><input type="checkbox" data-ck="'+r[1].replace(/"/g,'&quot;')+'"'+(SHOPST.ck[r[1]]?' checked':'')+'></td><td class="it"><b>'+r[0]+' ×</b> '+r[1]+(r[2]?'<div class="buy">'+r[2]+'</div>':'')+'</td><td class="pr">'+(r[4]?'~':'✓')+money(r[0]*r[3])+(r[0]>1?'<div class="buy">'+money(r[3])+' ea</div>':'')+'</td></tr>'});h+='</table>'}});
-  h+='<div class="tot"><span>Total at '+STORE+'</span><span>'+money(o.total)+'</span></div><p class="note">'+money(o.total-o.est)+' from listings (✓), '+money(o.est)+' estimated (~). '+o.note+'</p></div>';el.innerHTML=h}
+  G.order.forEach(function(nm){var rows=G.g[nm],visible=rows.filter(function(x){return !SHOPST.neededOnly||shopNeed(x)>0}),sub=0,done=0;rows.forEach(function(x){sub+=x.r[0]*shopPrice(x);if(!shopNeed(x))done++});if(!visible.length&&SHOPST.neededOnly)return;var cl=SHOPST.closed[nm];
+    h+='<div class="sh" data-g="'+shopEsc(nm)+'"><span class="car">'+(cl?'▸':'▾')+'</span><b>'+shopEsc(nm)+'</b><span class="cnt">'+done+'/'+rows.length+'</span><span class="sub">'+money(sub)+'</span></div>';
+    if(!cl){h+='<table>';visible.forEach(function(x){var r=x.r,d=shopDetail(x),complete=!shopNeed(x);h+='<tr'+(complete?' class="got"':'')+'><td class="ck"><input type="checkbox" data-ck="'+shopEsc(x.key)+'" aria-label="Owned or bought: '+shopEsc(r[1])+'"'+(complete?' checked':'')+'></td><td class="it"><b>'+r[0]+' ×</b> '+shopEsc(r[1])+(r[2]?'<div class="buy">'+shopEsc(r[2])+'</div>':'')+'<div class="buy">Need '+r[0]+' · <label>Have <input type="number" min="0" step="1" style="width:58px" data-have="'+shopEsc(x.key)+'" aria-label="Quantity owned: '+shopEsc(r[1])+'" value="'+shopHave(x)+'"></label> · Buy '+shopNeed(x)+'</div><details'+(SHOPST.editing===x.key?' open':'')+'><summary>Price, supplier and notes</summary><label>Price each $ <input type="number" min="0" step="0.01" style="width:74px" data-price="'+shopEsc(x.key)+'" value="'+shopEsc(d.price==null?'':d.price)+'" placeholder="'+r[3]+'"></label> <label>Supplier <input type="text" data-supplier="'+shopEsc(x.key)+'" value="'+shopEsc(d.supplier||'')+'"></label> <label>Notes <input type="text" data-note="'+shopEsc(x.key)+'" value="'+shopEsc(d.note||'')+'"></label>'+(x.custom?' <button data-remove="'+shopEsc(r[5])+'">Remove custom item</button>':'')+'</details></td><td class="pr">'+(d.price!=null&&d.price!==''?'':r[4]?'~':'✓')+money(r[0]*shopPrice(x))+'</td></tr>'});h+='</table>'}});
+  h+='<div class="tot"><span>Still to buy</span><span>'+money(shopTotal(G,true))+'</span></div><div class="tot"><span>Full list estimate</span><span>'+money(shopTotal(G,false))+'</span></div><p class="note">✓ listing price, ~ estimate. Custom prices override listed prices. Custom items without a price count as $0 until priced. '+shopEsc(o.note)+'</p><details><summary>Add custom item</summary><label>Item <input id="customName" type="text"></label> <label>Quantity <input id="customQty" type="number" min="1" step="1" value="1" style="width:60px"></label> <button id="customAdd">Add item</button></details></div>';el.innerHTML=h;projectPanel()}
+function shopRemaining(G){return shopTotal(G,true)}
 function shopText(){
-  var G=shopGroups(),o=G.o,t='BASEMENT BATHROOM SHOPPING LIST\n'+STORE+' prices, '+PRICED+'  (✓ listing price, ~ estimate)\nGrouped by '+(SHOPST.mode==='cat'?'store category':'system')+'\n';
-  G.order.forEach(function(nm){var sub=0;G.g[nm].forEach(function(x){sub+=x.r[0]*x.r[3]});t+='\n== '+nm.toUpperCase()+'  ('+money(sub)+') ==\n';
-    G.g[nm].forEach(function(x){var r=x.r;t+='[ ] '+r[0]+' x '+r[1]+'  -  '+(r[4]?'~':'')+money(r[0]*r[3])+(r[2]?'\n      '+r[2]:'')+'\n'})});
-  return t+'\nTOTAL: '+money(o.total)+'  ('+money(o.total-o.est)+' from listings, '+money(o.est)+' estimated)\n'+o.note+'\n'}
+  var G=shopGroups(),o=G.o,t='BASEMENT BATHROOM SHOPPING LIST\nGrouped by '+(SHOPST.mode==='cat'?'store category':'system')+'\n';
+  G.order.forEach(function(nm){var rows=G.g[nm].filter(function(x){return !SHOPST.neededOnly||shopNeed(x)>0});if(!rows.length)return;t+='\n== '+nm.toUpperCase()+' ==\n';rows.forEach(function(x){var r=x.r,d=shopDetail(x);t+=(!shopNeed(x)?'[x] ':'[ ] ')+r[1]+' — need '+r[0]+', have '+shopHave(x)+', buy '+shopNeed(x)+'  -  '+money(shopPrice(x))+' each'+(d.supplier?' @ '+d.supplier:'')+(r[2]?'\n      '+r[2]:'')+(d.note?'\n      Note: '+d.note:'')+'\n'})});
+  return t+'\nSTILL TO BUY: '+money(shopTotal(G,true))+'\nFULL LIST TOTAL: '+money(shopTotal(G,false))+'\nCustom items without a price count as $0 until priced.\n'+o.note+'\n'}
 function shopCopyText(m){var t=shopText();
   function done(x){$('#shopCopied').textContent=x;setTimeout(function(){$('#shopCopied').textContent=''},2800)}
   function fb(){var ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');done('Copied')}catch(e){done('Copy failed')}ta.remove()}
@@ -1701,21 +1736,23 @@ function shopSaveTxt(){
   function viaLink(){try{var b=new Blob([t],{type:'text/plain'}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=fn;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},1500);note('Saved (check your downloads)')}catch(e){shopCopyText();note('Download not available here, copied instead')}}
   viaLink()}
 function shopPrint(){
-  var G=shopGroups(),o=G.o,h='<h1>Basement bathroom shopping list</h1><p class="pm">'+STORE+' prices, '+PRICED+'. ✓ listing price, ~ estimate.</p>';
-  G.order.forEach(function(nm){var sub=0;G.g[nm].forEach(function(x){sub+=x.r[0]*x.r[3]});h+='<h2>'+nm+' <span>'+money(sub)+'</span></h2><table>';
-    G.g[nm].forEach(function(x){var r=x.r;h+='<tr><td class="b">☐</td><td><b>'+r[0]+' ×</b> '+r[1]+(r[2]?'<div class="pn">'+r[2]+'</div>':'')+'</td><td class="p">'+(r[4]?'~':'')+money(r[0]*r[3])+'</td></tr>'});h+='</table>'});
-  h+='<h2 class="t">Total <span>'+money(o.total)+'</span></h2><p class="pm">'+o.note+'</p>';
-  var pa=$('#printArea');if(!pa){pa=document.createElement('div');pa.id='printArea';document.body.appendChild(pa)}
-  pa.innerHTML=h;document.body.classList.add('printing');
-  var end=function(){document.body.classList.remove('printing')};window.addEventListener('afterprint',end,{once:true});
-  try{window.print()}catch(e){end();$('#shopCopied').textContent='Printing is blocked here: use Save .txt'}
-  setTimeout(end,60000)}
+  var G=shopGroups(),o=G.o,h='<h1>Basement bathroom shopping list</h1>';
+  G.order.forEach(function(nm){var rows=G.g[nm].filter(function(x){return !SHOPST.neededOnly||shopNeed(x)>0});if(!rows.length)return;h+='<h2>'+shopEsc(nm)+'</h2><table>';rows.forEach(function(x){var r=x.r,d=shopDetail(x);h+='<tr><td class="b">'+(!shopNeed(x)?'☑':'☐')+'</td><td><b>Need '+r[0]+' · Have '+shopHave(x)+' · Buy '+shopNeed(x)+'</b> '+shopEsc(r[1])+(d.supplier?'<div class="pn">Supplier: '+shopEsc(d.supplier)+'</div>':'')+(d.note?'<div class="pn">Note: '+shopEsc(d.note)+'</div>':'')+'</td><td class="p">'+money(shopPrice(x))+' each</td></tr>'});h+='</table>'});
+  h+='<h2 class="t">Still to buy <span>'+money(shopTotal(G,true))+'</span></h2><h2 class="t">Full list total <span>'+money(shopTotal(G,false))+'</span></h2><p class="pm">'+shopEsc(o.note)+'</p>';
+  var pa=$('#printArea');if(!pa){pa=document.createElement('div');pa.id='printArea';document.body.appendChild(pa)}pa.innerHTML=h;document.body.classList.add('printing');var end=function(){document.body.classList.remove('printing')};window.addEventListener('afterprint',end,{once:true});try{window.print()}catch(e){end();$('#shopCopied').textContent='Printing is blocked here: use Save .txt'}setTimeout(end,60000)}
 (function(){var el=$('#shopList');if(!el)return;
   el.addEventListener('click',function(e){var gh=e.target.closest('.sh');if(gh){var n=gh.dataset.g;SHOPST.closed[n]=!SHOPST.closed[n];shopSave();shopPanel();return}
     if(e.target.id==='shopOpen'){SHOPST.closed={};shopSave();shopPanel()}
-    if(e.target.id==='shopShut'){shopGroups().order.forEach(function(n){SHOPST.closed[n]=true});shopSave();shopPanel()}});
-  el.addEventListener('change',function(e){var t=e.target;if(t.id==='shopMode'){SHOPST.mode=t.value;SHOPST.closed={};shopSave();shopPanel();return}
-    if(t.dataset.ck!==undefined){if(t.checked)SHOPST.ck[t.dataset.ck]=1;else delete SHOPST.ck[t.dataset.ck];shopSave();shopPanel()}})})();
+    if(e.target.id==='shopShut'){shopGroups().order.forEach(function(n){SHOPST.closed[n]=true});shopSave();shopPanel()}
+    if(e.target.id==='customAdd'){var name=$('#customName').value.trim(),qty=Math.floor(Number($('#customQty').value));if(!name||!(qty>0)){ $('#shopCopied').textContent='Enter an item and quantity';return}SHOPST.custom.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),name:name,qty:qty});shopSave();shopPanel()}
+    if(e.target.dataset.remove){SHOPST.custom=SHOPST.custom.filter(function(x){return x.id!==e.target.dataset.remove});shopSave();shopPanel()}});
+  el.addEventListener('change',function(e){var t=e.target;if(t.id==='customName'||t.id==='customQty')return;if(t.id==='shopMode'){SHOPST.mode=t.value;SHOPST.closed={};shopSave();shopPanel();return}if(t.id==='shopNeeded'){SHOPST.neededOnly=t.checked;shopSave();shopPanel();return}
+    if(t.dataset.ck!==undefined){if(t.checked)SHOPST.ck[t.dataset.ck]=1;else{delete SHOPST.ck[t.dataset.ck];delete SHOPST.have[t.dataset.ck]}}
+    if(t.dataset.have!==undefined){delete SHOPST.ck[t.dataset.have];SHOPST.have[t.dataset.have]=Math.max(0,Math.floor(Number(t.value)||0))}
+    ['price','supplier','note'].forEach(function(k){if(t.dataset[k]!==undefined){SHOPST.editing=t.dataset[k];var d=SHOPST.details[t.dataset[k]]||(SHOPST.details[t.dataset[k]]={});d[k]=k==='price'?(t.value===''?'':Math.max(0,Number(t.value)||0)):t.value}});shopSave();if(t.dataset.have!==undefined||t.dataset.price!==undefined||t.dataset.supplier!==undefined||t.dataset.note!==undefined)setTimeout(shopPanel,0);else shopPanel()})})();
+var PROJECT_STEPS=['Plan and measure','Permit','Order materials','Rough-in','Pressure and drain tests','Inspection','Backfill and slab repair','Finish walls and fixtures'];
+function projectPanel(){var el=$('#projectChecklist');if(!el)return;el.innerHTML=PROJECT_STEPS.map(function(n,i){var t=SHOPST.tasks[i]||{};return '<div style="padding:7px 0;border-bottom:1px solid var(--line)"><label><input type="checkbox" data-task="'+i+'"'+(t.done?' checked':'')+'> '+shopEsc(n)+'</label> <label>Date <input type="date" data-task-date="'+i+'" value="'+shopEsc(t.date||'')+'"></label><br><label>Notes <input type="text" data-task-note="'+i+'" value="'+shopEsc(t.note||'')+'"></label></div>'}).join('')}
+$('#projectChecklist').addEventListener('change',function(e){var t=e.target,i=t.dataset.task;if(i!==undefined){(SHOPST.tasks[i]||(SHOPST.tasks[i]={})).done=t.checked}if(t.dataset.taskDate!==undefined){(SHOPST.tasks[t.dataset.taskDate]||(SHOPST.tasks[t.dataset.taskDate]={})).date=t.value}if(t.dataset.taskNote!==undefined){(SHOPST.tasks[t.dataset.taskNote]||(SHOPST.tasks[t.dataset.taskNote]={})).note=t.value}shopSave()});
 $('#shopCopy').onclick=shopCopyText;$('#shopTxt').onclick=shopSaveTxt;$('#shopPrint').onclick=shopPrint;
 /* ---- hover tooltips (2D + 3D) ---- */
 var TIPEL=$('#tip');
@@ -1745,11 +1782,16 @@ svg.addEventListener('pointermove',function(e){
   tips2().forEach(function(t){var d=dseg(p,t.a,t.b)-t.r;if(d<th&&d<bd){bd=d;best=t}});
   if(best){showTip(e.clientX,e.clientY,splitTip(best.t).s);hov2(best,tips2())}else{hideTip();unhov2()}});
 svg.addEventListener('pointerleave',function(){hideTip();unhov2()});
+var MR=null;
+svg.addEventListener('pointerdown',function(e){var kind=$('#routeEdit').value;if(kind==='drain'||!(e.ctrlKey||e.metaKey)||!S.routes)return;var p=toSvg(e),hit=manualFind(p,kind);if(!hit)return;e.preventDefault();e.stopImmediatePropagation();hideTip();MR={base:hit.g,f:hit.f,ei:hit.ei,p0:p,cx:e.clientX,cy:e.clientY,on:false}},true);
+window.addEventListener('pointermove',function(e){if(!MR)return;if(!MR.on&&Math.hypot(e.clientX-MR.cx,e.clientY-MR.cy)<4)return;MR.on=true;var p=toSvg(e),edge=MR.base.e[MR.ei],d=edge[3]==='h'?p.y-MR.p0.y:p.x-MR.p0.x;d=Math.round(d*2)/2;var g=mdClone(MR.base);if(d)mdDrag(g,MR.ei,d);mdClean(g);manualSet(MR.f,g);S.routes=null;colCache={k:''};render()});
+window.addEventListener('pointerup',function(){if(!MR)return;var moved=MR.on;MR=null;if(moved)save()});
+svg.addEventListener('dblclick',function(e){var kind=$('#routeEdit').value;if(kind==='drain'||!(e.ctrlKey||e.metaKey)||!S.routes)return;var p=toSvg(e),hit=manualFind(p,kind);if(!hit)return;var g=hit.g,l=hit.l,upp=Z.vb.w/Math.max(1,svg.clientWidth),th=Math.max(2,7*upp),nid=null,dist=1e9;g.n.forEach(function(n){if(n.f)return;var q=l[n.id],d=Math.hypot(q.x-p.x,q.y-p.y);if(d<th*1.2&&d<dist){dist=d;nid=n.id}});var ok=nid!==null?mdRemove(g,nid):!!mdSplit(g,hit.ei,p);if(!ok)return;e.preventDefault();e.stopImmediatePropagation();mdClean(g);manualSet(hit.f,g);S.routes=null;colCache={k:''};render();save()},true);
 var MD=null;
 function mdPick(p,G,L){var best=null,bd=1e9,upp=Z.vb.w/Math.max(1,svg.clientWidth),th=Math.max(2,7*upp);G.e.forEach(function(e,i){var a=L[e[0]],b=L[e[1]];if(!a||!b)return;var d=dseg(p,[a.x,a.y],[b.x,b.y]);if(d<th&&d<bd){bd=d;best=i}});return best}
 function mdWork(){var R=S.routes,G=S.mdrain?mdClone(S.mdrain):mdFromAuto(R);if(S.mdrain)mdBake(G,R.recs);return G}
 svg.addEventListener('pointerdown',function(e){
-  if(!(e.ctrlKey||e.metaKey)||!S.routes||!S.routes.drain||S.ly.drain===false)return;
+  if($('#routeEdit').value!=='drain'||!(e.ctrlKey||e.metaKey)||!S.routes||!S.routes.drain||S.ly.drain===false)return;
   var G=mdWork(),L=mdLive(G,S.routes.recs),p=toSvg(e),ei=mdPick(p,G,L);if(ei===null)return;
   e.preventDefault();e.stopImmediatePropagation();hideTip();
   MD={base:G,ei:ei,p0:p,cx:e.clientX,cy:e.clientY,on:false,was:!!S.mdrain,moved:false}},true);
@@ -1759,7 +1801,7 @@ window.addEventListener('pointermove',function(e){
   var G=mdClone(MD.base);if(d)mdDrag(G,MD.ei,d);mdClean(G);S.mdrain=G;S.routes=null;render()});
 window.addEventListener('pointerup',function(){if(!MD)return;var m=MD;MD=null;if(!m.on)return;if(!m.was&&!m.moved){S.mdrain=null;S.routes=null;render();return}save()});
 svg.addEventListener('dblclick',function(e){
-  if(!(e.ctrlKey||e.metaKey)||!S.routes||!S.routes.drain)return;
+  if($('#routeEdit').value!=='drain'||!(e.ctrlKey||e.metaKey)||!S.routes||!S.routes.drain)return;
   var G=mdWork(),L=mdLive(G,S.routes.recs),p=toSvg(e),upp=Z.vb.w/Math.max(1,svg.clientWidth),th=Math.max(2,7*upp),nid=null,nd=1e9;
   G.n.forEach(function(n){var q=L[n.id],d=Math.hypot(q.x-p.x,q.y-p.y);if(!n.f&&d<th*1.2&&d<nd){nd=d;nid=n.id}});
   var ok=false;

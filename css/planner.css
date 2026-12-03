@@ -220,13 +220,13 @@ details.msel > summary {
 }
 .mmGrid {
   display: grid;
-  grid-template-columns: minmax(240px, 1.2fr) 1fr 1fr;
+  grid-template-columns: minmax(300px, 1.6fr) 1fr 1fr;
   gap: 16px;
   margin-top: 12px;
 }
 .mmPic {
   width: 100%;
-  height: 260px;
+  height: 380px;
   border: 1px solid var(--rule);
   border-radius: 4px;
   display: flex;
@@ -407,6 +407,7 @@ body:not([data-tool="planner"]) #workflow {
   min-width: 0;
   height: 100vh;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto auto 1fr 22px;
   padding-top: env(safe-area-inset-top, 0px);
 }
@@ -1744,6 +1745,16 @@ kbd {
 .spPrintSheet .spPlot {
   max-height: 60vh;
 }
+.spPrintSheet .ssPage {
+  break-before: page;
+}
+.ssCheck {
+  list-style: none;
+  padding-left: 0;
+}
+.ssSteps li {
+  margin: 3px 0;
+}
 .spPrintSheet tr {
   break-inside: avoid;
 }
@@ -1820,7 +1831,7 @@ kbd {
 }
 .rmSides {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
   gap: 6px 14px;
   margin: 6px 0;
 }
@@ -1831,7 +1842,13 @@ kbd {
 }
 .rmSide select {
   flex: 1;
+  min-width: 0;
   max-width: none;
+}
+
+@media (max-width: 700px) {
+  #menubar { min-width: 0; overflow-x: auto; }
+  #menubar .dd { position: fixed; top: 28px; left: 44px; max-width: calc(100vw - 50px); }
 }
 
 /* Frequency chart (js/freqchart.js) */
@@ -2391,3 +2408,42 @@ body.wireDrawing #f {
 .procFader { display:flex; align-items:center; justify-content:center; width:46px; height:74px; border-radius:4px; background:var(--card); border:1px solid var(--rule); }
 .procFaderRange { writing-mode:vertical-lr; direction:rtl; height:62px; width:24px !important; accent-color:var(--mic); cursor:pointer; }
 .procControl.is-fader output { font-weight:600; color:var(--ink); }
+
+.mmNotes { width:100%; box-sizing:border-box; font:inherit; resize:vertical; }
+
+/* New-user welcome and preview sandbox (js/onboarding.js) */
+.welcomeCard { width:min(520px, 94vw); position:relative; }
+.welcomeX { position:absolute; top:6px; right:6px; }
+.welcomeChoices { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:10px 0; }
+.welcomeChoices button { display:flex; flex-direction:column; align-items:flex-start; gap:4px; text-align:left; white-space:normal; padding:10px; }
+#sandboxBar { position:fixed; bottom:28px; left:50%; transform:translateX(-50%); z-index:9999; background:#b5530d; color:#fff; font-size:12px; padding:3px 10px; border-radius:10px; pointer-events:none; }
+
+/* Simple / Advanced interface mode (js/ui-mode.js). Presentation only: anything marked data-advanced is hidden in
+   Simple, never removed, so command search still finds it and switches to Advanced to show it. */
+html.ui-simple [data-advanced] {
+  display: none !important;
+}
+.uiMode {
+  margin-left: auto;
+  display: inline-flex;
+  border: 1px solid var(--chrome-hover, var(--rule));
+  border-radius: 4px;
+  overflow: hidden;
+}
+.uiMode button {
+  border: 0;
+  background: transparent;
+  color: var(--chrome-mute, var(--mute));
+  font: inherit;
+  font-size: 12px;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+.uiMode button[aria-pressed="true"] {
+  background: var(--chrome-hover, var(--field));
+  color: inherit;
+  font-weight: 600;
+}
+.uiMode + .cmdOpen {
+  margin-left: 8px;
+}

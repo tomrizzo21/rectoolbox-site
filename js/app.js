@@ -126,6 +126,7 @@ function inv() {
   I.customSnakes = I.customSnakes || {};
   I.ifaceAdd = I.ifaceAdd || {};
   I.photos = I.photos || {};
+  I.notes = I.notes || {}; // your notes per item (mic key); kept with the gear, so team gear and shared layouts carry them (Tom, 2026-11-30)
   I.acc = I.acc || [
     { name: "Pop filter", owned: null, add: 0 },
     { name: "Vocal isolator", owned: null, add: 0 },
@@ -170,7 +171,7 @@ function checkOwnerStock() {
     }
     window.__ownerStock = owner;
     applyMicOwned();
-    if (typeof renderInvTabs === "function") renderInvTabs();
+    if (typeof renderInvTabs === "function" && res) renderInvTabs(); // res is null until the first route (account can sign in first)
     window.dispatchEvent(new Event("rt:inventorychange"));
   });
 }
@@ -460,8 +461,10 @@ function micAim(m) {
       b += G.u * G.n;
       n += G.n;
     }
-    t = { v: a / n, u: b / n };
+    // No sections yet: face the director (or straight back when standing on the director spot) instead of NaN.
+    t = n ? { v: a / n, u: b / n } : DIR;
   }
+  if (!(Math.hypot(t.u - p.u, t.v - p.v) > 1e-6)) return 0;
   return Math.atan2(t.u - p.u, t.v - p.v) / DEG;
 }
 const pcache = new Map();
@@ -1596,21 +1599,28 @@ function smart(mode) {
   if ($("smartPull")) $("smartPull").innerHTML = "";
   const stockOnly = $("oStock").checked,
     noX = $("oClear").checked,
-    moveDesk = $("oDesk").checked,
+    moveDesk = $("oDesk").checked && !st.desk.pin,
     buy = !stockOnly;
   st.buy = buy;
   st.noCross = noX;
   st.cleanAlloc = mode === "clean";
-  st.mics.forEach((m) => (m.route = "auto"));
-  for (const id in st.boxes) st.boxes[id].up = "auto";
+  // Pinned objects (BACKLOG "Lock objects", Tom 2026-11-30): smart route never moves, switches or re-routes them.
+  // A pinned cable keeps the box it plugs into now, even when "re-route hand-drawn" is ticked.
+  const r0 = solve();
+  st.mics.forEach((m) => (m.route = m.pin ? (m.route === "auto" && r0.mic[m.id] ? r0.mic[m.id].t : m.route) : "auto"));
+  for (const id in st.boxes) {
+    const B = st.boxes[id];
+    B.up = B.pin ? (B.up === "auto" && r0.boxUp[id] ? r0.boxUp[id].u : B.up) : "auto";
+  }
   // Hand-drawn cables (docs/CABLE_ROUTING_PLAN.md) stay unless asked; their ends still follow moved boxes.
   const drawn = [...st.mics, ...Object.values(st.boxes)].filter((o) => o.wire),
     rewire = $("oRewire").checked;
-  if (rewire) drawn.forEach((o) => delete o.wire);
+  if (rewire) drawn.filter((o) => !o.pin).forEach((o) => delete o.wire);
   const baseKeys = ["b24", "b20", "eth"],
     customKeys = Object.keys(st.boxes).filter(k => st.boxes[k].custom && st.boxes[k].on),
     keys = [...baseKeys, ...customKeys],
-    desk0 = { ...st.desk };
+    desk0 = { ...st.desk },
+    on0 = Object.fromEntries(Object.keys(st.boxes).map((k) => [k, st.boxes[k].on]));
   const score = (r) => {
     const bought = LENS.reduce((a, L) => a + r.bought[L], 0),
       boxes = keys.filter((k) => st.boxes[k].on).length;
@@ -1626,7 +1636,7 @@ function smart(mode) {
     if (inGroup(st.desk, 4) || dist(st.desk, DIR) < 8) s += 1e5;
     return s;
   };
-  const movers = () => [...keys.filter((k) => st.boxes[k].on).map((k) => st.boxes[k]), ...(moveDesk ? [st.desk] : [])];
+  const movers = () => [...keys.filter((k) => st.boxes[k].on && !st.boxes[k].pin).map((k) => st.boxes[k]), ...(moveDesk ? [st.desk] : [])];
   const snap = () => JSON.stringify({ b: st.boxes, d: st.desk }),
     load = (x) => {
       const o = JSON.parse(x);
@@ -1676,6 +1686,7 @@ function smart(mode) {
     }
     on.forEach((k_, i) => {
       const b = st.boxes[k_];
+      if (b.pin) return;
       b.v = C[i + 1].v;
       b.u = C[i + 1].u;
       clamp(b);
@@ -1686,6 +1697,7 @@ function smart(mode) {
     on.forEach((k) => {
       const b = st.boxes[k],
         q = mp[Math.floor(Math.random() * mp.length)];
+      if (b.pin) return;
       b.v = q.v + (Math.random() - 0.5) * 30;
       b.u = q.u + (Math.random() - 0.5) * 30;
       clamp(b);
@@ -1720,7 +1732,7 @@ function smart(mode) {
     cand = null;
   function startJob() {
     const J = jobs[ji];
-    baseKeys.forEach((k, i) => (st.boxes[k].on = !!J.c[i]));
+    baseKeys.forEach((k, i) => (st.boxes[k].on = st.boxes[k].pin ? on0[k] : !!J.c[i]));
     Object.assign(st.desk, desk0);
     const on = keys.filter((k) => st.boxes[k].on);
     if (J.seed === "km") kmeansSeed(on);
@@ -1844,8 +1856,9 @@ function pullInPlan() {
     for (const k of [...new Set(st.mics.filter((m) => stranded(base, m)).map((m) => m.g).filter(Boolean))]) {
       if (moves.some((p) => p.k === k)) continue;
       const G = gOf(k),
-        set = G.lock ? st.groups.filter((x) => x.lock === G.lock) : members(k),
-        mine = st.mics.filter((m) => m.g === k && stranded(base, m)),
+        set = G.lock ? st.groups.filter((x) => x.lock === G.lock) : members(k);
+      if (set.some((x) => x.pin)) continue; // pinned sections are never suggested for a move
+      const mine = st.mics.filter((m) => m.g === k && stranded(base, m)),
         c = mine.map(micPos).reduce((a, p) => ({ v: a.v + p.v / mine.length, u: a.u + p.u / mine.length }), { v: 0, u: 0 }),
         to = anchors().reduce((a, b) => (dist(b, c) < dist(a, c) ? b : a)),
         d = dist(to, c);
@@ -2579,6 +2592,7 @@ function draw(light) {
     const g = el("g", { style: "cursor:grab" }, gG);
     g.dataset.t = "g";
     g.dataset.k = G.k;
+    if (G.pin) pinMark(g, X(G.v), Y(G.u));
     let d = "";
     shapeOf(G).out.forEach(([x, y], i) => {
       const p = toField(G, x * k, y * k);
@@ -2763,6 +2777,7 @@ function draw(light) {
       const g = el("g", { style: "cursor:grab" }, gM);
       g.dataset.t = "m";
       g.dataset.k = m.id;
+      if (m.pin) pinMark(g, cx + 7, cy - 7);
       el(
         "line",
         {
@@ -2899,6 +2914,7 @@ function draw(light) {
         const g = el("g", { style: "cursor:grab", "data-up": `${X(b.v)} ${Y(b.u)}` }, gX);
         g.dataset.t = "b";
         g.dataset.k = id;
+        if (b.pin) pinMark(g, X(b.v) + 15, Y(b.u) - 10);
         el(
           "rect",
           {
@@ -2924,6 +2940,7 @@ function draw(light) {
       const g = el("g", { style: "cursor:grab", "data-up": `${X(st.desk.v)} ${Y(st.desk.u)}` }, gX);
       g.dataset.t = "d";
       g.dataset.k = "desk";
+      if (st.desk.pin) pinMark(g, X(st.desk.v) + 24, Y(st.desk.u) - 12);
       el(
         "rect",
         {
@@ -3093,7 +3110,7 @@ function renderSide() {
     `</table><div class="row mt8"><button id="bFree">Add a free-standing mic</button></div><div id="lkErr" class="err"></div>`;
   $("lockerBody").querySelectorAll('[data-locker-mic]').forEach(button => {
     button.addEventListener('dragstart', e => { e.dataTransfer.setData('application/x-rectoolbox-mic', button.dataset.lockerMic); e.dataTransfer.effectAllowed = 'copy'; });
-    button.addEventListener('click', () => placeLockerMic(button.dataset.lockerMic, {v:150, u:88}));
+    button.addEventListener('click', () => placeLockerMic(button.dataset.lockerMic, layoutCentre()));
   });
   $("bFree").onclick = () => {
     const k = Object.keys(MODELS).find((k) => used(k) < avail(k));
@@ -3111,14 +3128,18 @@ function renderSide() {
       route: "auto",
       pat: MODELS[k].pat === "xy" ? "cardioid" : MODELS[k].pat,
       label: "",
-      v: 150,
-      u: 88,
+      ...layoutCentre(),
     };
     st.mics.push(m);
     sel = { t: "m", k: m.id };
     draw(true);
   };
   renderSel();
+}
+/* Where a mic added without a drop point goes: the middle of the current field, stage or floor grid. */
+function layoutCentre() {
+  const B = bgDims();
+  return B.type === "stage" ? { v: B.front + B.d / 2, u: B.w / 2 } : B.type === "grid" ? { v: B.d / 2, u: B.w / 2 } : { v: 150, u: 88 };
 }
 function placeLockerMic(k, p) {
   if (!MODELS[k] || used(k) >= avail(k)) { status('No spare ' + k + ' in the locker.'); return false; }
@@ -3661,6 +3682,35 @@ function renderSel() {
     wireButtons(B, "b", () => res.boxUp[sel.k] && { t: res.boxUp[sel.k].u, pts: res.boxUp[sel.k].pts });
   } else
     b.innerHTML = `<div class="b6">Recording desk</div><div class="m">${where(st.desk)}</div><div class="m">Drag it; every run and trunk re-routes live.</div>`;
+  const P = pinTarget(sel);
+  if (P) {
+    b.insertAdjacentHTML("beforeend", `<div class="row"><label title="Smart route and its suggestions won't move, switch off or re-route a pinned object. You can still drag and edit it."><input type="checkbox" id="pinObj" ${P.pin ? "checked" : ""}> Pin (smart route leaves it alone)</label></div>`);
+    $("pinObj").onchange = () => setPin(P, $("pinObj").checked);
+  }
+}
+/* Pin ("lock against automatic changes", Tom 2026-11-30). Separate from a section's `lock` (locked together with other
+   sections) and from a hand-drawn cable (which "re-route hand-drawn" may still replace). Saved as `pin: true`. */
+function pinTarget(s) {
+  if (!s) return null;
+  if (s.t === "g") return gOf(s.k) || null;
+  if (s.t === "m") return st.mics.find((x) => x.id === s.k) || null;
+  if (s.t === "b") return st.boxes[s.k] || null;
+  if (s.t === "d") return st.desk;
+  return null;
+}
+function pinName(o) {
+  return o === st.desk ? "Desk" : o.l || o.name || (o.model ? micName(o) : "Object");
+}
+function setPin(o, on) {
+  if (!o) return;
+  if (on) o.pin = true;
+  else delete o.pin;
+  draw(true);
+  window.refreshPlannerScene3d?.();
+  status(`${pinName(o)} ${on ? "pinned: smart route won't move or re-route it" : "unpinned: smart route may change it again"}.`);
+}
+function pinMark(g, x, y) {
+  el("text", { x, y, "font-size": 15, "text-anchor": "middle", "class": "pinMark", "pointer-events": "none" }, g, "📌").dataset.tip = "Pinned";
 }
 /* Accessories the Mic techniques notes (data/guide-notes.js) suggest for the sections in this layout, counted from
    the mics on those sections: an item that only matters with a condenser counts only the condenser mics. */
@@ -3844,6 +3894,21 @@ function placeCustomSnake(id) {
     returns: entry.returns, returnsUsed: 0, v: B.type === "field" ? 105 : B.type === "stage" ? B.front + B.d/2 : B.d/2,
     u: B.type === "field" ? 88 : B.w/2, up: "auto", ups: ["desk"], on: true, custom: true };
 }
+/* Remove a custom snake from inventory and from every scene; cables drawn to it fall back to smart routing. */
+function removeCustomSnake(id) {
+  if (!inv().customSnakes[id]) return;
+  delete inv().customSnakes[id];
+  const scenes = [st, ...Object.values(st.scenes || {})];
+  for (const sc of scenes) {
+    if (sc.boxes) delete sc.boxes[id];
+    for (const m of sc.mics || []) if (m.wire && m.wire.to === id) delete m.wire;
+    for (const b of Object.values(sc.boxes || {})) {
+      if (b.up === id) b.up = "auto";
+      if (Array.isArray(b.ups)) b.ups = b.ups.filter((u) => u !== id);
+    }
+  }
+  if (sel && sel.t === "b" && sel.k === id) sel = null;
+}
 function renderInv() {
   const AS = addedSummary(),
     I = inv();
@@ -3910,7 +3975,7 @@ let panning = null;
 sv.addEventListener("pointerdown", (e) => {
   if (e.target.closest("g[data-t]")) return;
   if (e.button !== 0 && e.button !== 1) return;
-  panning = { x: e.clientX, y: e.clientY, vx: VB.x, vy: VB.y, sc: VB.w / sv.getBoundingClientRect().width, clearOnClick: e.button === 0 && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && window.plannerSelection?.mode() === 'cursor' && !(typeof wireDraw === 'object' && wireDraw.mode) };
+  panning = { x: e.clientX, y: e.clientY, vx: VB.x, vy: VB.y, sc: VB.w / sv.getBoundingClientRect().width, clearOnClick: e.button === 0 && !e.target.closest('[data-wire], #gWireUI') && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && window.plannerSelection?.mode() === 'cursor' && !(typeof wireDraw === 'object' && wireDraw.mode) };
   sv.setPointerCapture(e.pointerId);
   sv.style.cursor = "grabbing";
 });
@@ -4534,12 +4599,12 @@ function renderInvTabs() {
     "Mics",
     `Edit your owned quantities here.${typeof team === "object" && team.gearName() ? ` Shared with your team “${esc(team.gearName())}”.` : ""} “Added” is gear you're planning to buy; the planner can use it, and it shows up on the shopping list.`,
   );
-  h += `<div class="tw"><table><tr><th>Info</th><th>Mic</th><th>Type</th><th>Owned</th><th>Added</th><th>In use</th><th>Spare</th></tr>`;
+  h += `<div class="tw"><table><tr><th>Info</th><th>Mic</th><th>Type</th><th>Owned</th><th>Added</th><th>In use</th><th>Spare</th><th>Notes</th></tr>`;
   for (const k of Object.keys(MODELS).sort()) {
     const M = MODELS[k],
       u = used(k),
       a = avail(k);
-    h += `<tr><td><button class="hb" data-info="${esc(k)}" aria-label="Info about ${esc(k)}">ⓘ</button></td><td>${esc(k)}${M.custom ? ' <span class="badge">new model</span>' : ""}</td><td>${M.type}</td><td><input type="number" min="0" step="1" data-mown="${esc(k)}" value="${M.n || 0}" aria-label="${esc(k)} owned" class="w56"></td><td>${qtyCtl("micAdd|" + k, I.micAdd[k])}</td><td>${u}</td><td class="${u > a ? "warn" : u > M.n ? "warn" : ""}">${a - u}${u > M.n ? ' <span class="badge">uses added</span>' : ""}</td></tr>`;
+    h += `<tr><td><button class="hb" data-info="${esc(k)}" aria-label="Info about ${esc(k)}">ⓘ</button></td><td>${esc(k)}${M.custom ? ' <span class="badge">new model</span>' : ""}</td><td>${M.type}</td><td><input type="number" min="0" step="1" data-mown="${esc(k)}" value="${M.n || 0}" aria-label="${esc(k)} owned" class="w56"></td><td>${qtyCtl("micAdd|" + k, I.micAdd[k])}</td><td>${u}</td><td class="${u > a ? "warn" : u > M.n ? "warn" : ""}">${a - u}${u > M.n ? ' <span class="badge">uses added</span>' : ""}</td><td><input data-mnote="${esc(k)}" value="${esc(I.notes[k] || "")}" aria-label="${esc(k)} notes" placeholder="Notes" class="w110"></td></tr>`;
   }
   h += `</table></div><div class="row"><button id="micRankOpen">My mic preferences…</button></div>`;
   const nmForm = `<div class="row"><input id="nmBrand" placeholder="Brand" class="w110" aria-label="Custom mic brand"><input id="nmModel" placeholder="Model" class="w110" aria-label="Custom mic model">
@@ -4547,6 +4612,7 @@ function renderInvTabs() {
  <select id="nmPat" aria-label="Custom mic pattern">${["cardioid", "supercardioid", "hypercardioid", "omni", "figure-8", "wide cardioid"].map((t) => `<option>${t}</option>`).join("")}</select>
  <input id="nmQty" type="number" min="1" value="1" aria-label="Quantity to buy" class="w56"><button id="nmAdd">Add</button></div><div id="nmErr" class="err"></div>`;
   $("ivMics").innerHTML = h;
+  $("ivMics").querySelectorAll("[data-mnote]").forEach((el) => (el.onchange = () => setItemNote(el.dataset.mnote, el.value)));
   $('micRankOpen').onclick = openMicRanking;
   if (!$("nmBrand")) $("nmWrap").innerHTML = nmForm;
   $("nmAdd").onclick = () => {
@@ -4598,9 +4664,9 @@ function renderInvTabs() {
     "XLR cables",
     "Owned is editable here or in the Cables window. Added cables count as available to the router and go on the shopping list.",
   );
-  c += `<table><tr><th>Length</th><th>Owned</th><th>Added</th><th>In use</th><th>Left</th></tr>`;
+  c += `<table><tr><th>Length</th><th>Owned</th><th>Added</th><th>In use</th><th>Left</th><th>Notes</th></tr>`;
   for (const L of LENS)
-    c += `<tr><td>${L} ft</td><td>${st.stock[L] || 0}</td><td>${qtyCtl("cableAdd|" + L, I.cableAdd[L])}</td><td>${res_.used[L]}</td><td class="${res_.left[L] < 0 ? "warn" : ""}">${res_.left[L]}</td></tr>`;
+    c += `<tr><td>${L} ft</td><td>${st.stock[L] || 0}</td><td>${qtyCtl("cableAdd|" + L, I.cableAdd[L])}</td><td>${res_.used[L]}</td><td class="${res_.left[L] < 0 ? "warn" : ""}">${res_.left[L]}</td>${gearNoteTd("cable:" + L, L + " ft cables")}</tr>`;
   c += `</table>${res_.fail ? `<p class="warn">${res_.fail} mic${res_.fail === 1 ? "" : "s"} still can't be reached with owned + added cables.</p>` : `<p class="ok">Every mic is reachable with owned + added cables.</p>`}`;
   $("ivCables").innerHTML = c;
   // stands
@@ -4611,12 +4677,12 @@ function renderInvTabs() {
     },
     SN = { boom: "Boom stand (up to 7 ft)", tall: "Tall stand (over 7 ft)", short: "Short / kick stand" };
   let t = invHead("Mic stands", "Your sheet doesn't list stands yet; enter what you own.");
-  t += `<table><tr><th>Stand</th><th>Owned</th><th>Added</th><th>Needed</th><th>Short</th></tr>`;
+  t += `<table><tr><th>Stand</th><th>Owned</th><th>Added</th><th>Needed</th><th>Short</th><th>Notes</th></tr>`;
   for (const k in SN) {
     const own = I.standOwned[k],
       have = (own || 0) + (I.standAdd[k] || 0),
       sh = need[k] - have;
-    t += `<tr><td>${SN[k]}</td><td><input type="number" min="0" data-sown="${k}" value="${own ?? ""}" placeholder="?" aria-label="${SN[k]} owned" class="w56"></td><td>${qtyCtl("standAdd|" + k, I.standAdd[k])}</td><td>${need[k]}</td><td class="${sh > 0 ? "warn" : ""}">${own == null ? "?" : Math.max(0, sh)}</td></tr>`;
+    t += `<tr><td>${SN[k]}</td><td><input type="number" min="0" data-sown="${k}" value="${own ?? ""}" placeholder="?" aria-label="${SN[k]} owned" class="w56"></td><td>${qtyCtl("standAdd|" + k, I.standAdd[k])}</td><td>${need[k]}</td><td class="${sh > 0 ? "warn" : ""}">${own == null ? "?" : Math.max(0, sh)}</td>${gearNoteTd("stand:" + k, SN[k])}</tr>`;
   }
   $("ivStands").innerHTML = t + "</table>";
   // snakes
@@ -4626,18 +4692,22 @@ function renderInvTabs() {
     eth: ["4-ch Ethercon box, 30 ft", ""],
   };
   let k_ = invHead("Snakes and stage boxes", "");
-  k_ += `<table><tr><th>Item</th><th>Owned</th><th>Added</th><th>In use</th></tr>`;
+  k_ += `<table><tr><th>Item</th><th>Owned</th><th>Added</th><th>In use</th><th>Notes</th></tr>`;
   for (const id in SNK)
-    k_ += `<tr><td>${SNK[id][0]}${!I.starterPackage && SNK[id][1] ? ` <span class="m">${SNK[id][1]}</span>` : ""}</td><td>${I.starterPackage ? 0 : 1}</td><td>${qtyCtl("snakeAdd|" + id, I.snakeAdd[id])}</td><td>${st.boxes[id].on ? `yes, ${res_.load[id]}/${st.boxes[id].cap} ch` : "no"}</td></tr>`;
+    k_ += `<tr><td>${SNK[id][0]}${!I.starterPackage && SNK[id][1] ? ` <span class="m">${SNK[id][1]}</span>` : ""}</td><td>${I.starterPackage ? 0 : 1}</td><td>${qtyCtl("snakeAdd|" + id, I.snakeAdd[id])}</td><td>${st.boxes[id].on ? `yes, ${res_.load[id]}/${st.boxes[id].cap} ch` : "no"}</td>${gearNoteTd("snake:" + id, SNK[id][0])}</td></tr>`;
   for (const [id, snake] of Object.entries(I.customSnakes)) {
     const box = st.boxes[id];
-    k_ += `<tr><td>${esc(snake.name)} · ${snake.inputs} in / ${snake.returns} returns · ${snake.trunk} ft</td><td>1</td><td>—</td><td>${box?.on ? `${res_.load[id] || 0}/${box.cap} inputs · ${Math.max(0, Math.min(box.returns || 0, box.returnsUsed || 0))}/${box.returns || 0} returns` : `<button data-place-custom-snake="${esc(id)}">Add to scene</button>`}</td></tr>`;
+    k_ += `<tr><td>${esc(snake.name)} · ${snake.inputs} in / ${snake.returns} returns · ${snake.trunk} ft</td><td>1</td><td>—</td><td>${box?.on ? `${res_.load[id] || 0}/${box.cap} inputs · ${Math.max(0, Math.min(box.returns || 0, box.returnsUsed || 0))}/${box.returns || 0} returns` : `<button data-place-custom-snake="${esc(id)}">Add to scene</button>`} <button class="hb" data-remove-custom-snake="${esc(id)}" aria-label="Remove ${esc(snake.name)} from inventory" title="Remove from inventory and every scene">✕</button></td>${gearNoteTd("snake:" + id, snake.name)}</tr>`;
   }
   $("ivSnakes").innerHTML = k_ + `</table><h4>Add a snake</h4><div class="row"><label>Name <input id="snakeName" maxlength="80" aria-label="Snake name"></label><label>Mic inputs <input id="snakeInputs" type="number" min="1" max="128" value="16" class="w56" aria-label="Snake mic inputs"></label><label>Stage returns <input id="snakeReturns" type="number" min="0" max="64" value="4" class="w56" aria-label="Snake stage returns"></label><label>Length ft <input id="snakeLength" type="number" min="1" max="1000" value="100" class="w56" aria-label="Snake length in feet"></label><button id="snakeCreate">Add snake</button></div><p class="m">Mic inputs feed the mixer; returns go back to the stage. Select a placed snake to record how many returns are in use; destinations are not tracked. Each entry represents one owned snake.</p><div id="snakeError" class="err" role="status"></div>`;
   $("snakeCreate").onclick = () => {
     try { const id=addCustomSnake($("snakeName").value, +$("snakeInputs").value, +$("snakeReturns").value, +$("snakeLength").value); placeCustomSnake(id); draw(); status("Snake added to inventory and the current scene."); }
     catch (e) { $("snakeError").textContent = e.message; }
   };
+  $("ivSnakes").querySelectorAll("[data-remove-custom-snake]").forEach(b => b.onclick=() => {
+    const id=b.dataset.removeCustomSnake, n=I.customSnakes[id]?.name;
+    if (!confirm(`Remove “${n}” from inventory and every scene? Cables drawn to it go back to automatic routing.`)) return;
+    removeCustomSnake(id); draw(true); status(`Removed ${n}.`); });
   $("ivSnakes").querySelectorAll("[data-place-custom-snake]").forEach(b => b.onclick=() => { try {placeCustomSnake(b.dataset.placeCustomSnake);draw();} catch(e){$("snakeError").textContent=e.message;} });
   // interfaces
   const tr = Object.values(res_.track)
@@ -4647,10 +4717,10 @@ function renderInvTabs() {
   bindIfaceSection();
   // accessories
   let ac = invHead("Accessories", "From the Attachments tab of your sheet, plus anything you add.");
-  ac += `<table><tr><th>Item</th><th>Owned</th><th>Added</th><th></th></tr>`;
+  ac += `<table><tr><th>Item</th><th>Owned</th><th>Added</th><th>Notes</th><th></th></tr>`;
   I.acc.forEach(
     (x, i) =>
-      (ac += `<tr><td>${esc(x.name)}</td><td><input type="number" min="0" data-aown="${i}" value="${x.owned ?? ""}" placeholder="?" aria-label="${esc(x.name)} owned" class="w56"></td><td>${qtyCtl("acc|" + i, x.add)}</td><td>${x.user ? `<button class="hb" data-adel="${i}" aria-label="Remove ${esc(x.name)}">✕</button>` : ""}</td></tr>`),
+      (ac += `<tr><td>${esc(x.name)}</td><td><input type="number" min="0" data-aown="${i}" value="${x.owned ?? ""}" placeholder="?" aria-label="${esc(x.name)} owned" class="w56"></td><td>${qtyCtl("acc|" + i, x.add)}</td>${gearNoteTd("acc:" + x.name, x.name)}<td>${x.user ? `<button class="hb" data-adel="${i}" aria-label="Remove ${esc(x.name)}">✕</button>` : ""}</td></tr>`),
   );
   ac += `</table><div class="row"><input id="accName" placeholder="Shock mount, windscreen, gaffer tape…" style="width:220px" aria-label="New accessory name"><button id="accAdd">Add item</button></div><div id="accErr" class="err"></div>`;
   ac += guideAccessories(I);
@@ -4717,6 +4787,7 @@ function renderInvTabs() {
   document.querySelectorAll("[data-adel]").forEach(
     (x) =>
       (x.onclick = () => {
+        delete I.notes["acc:" + (I.acc[+x.dataset.adel] || {}).name];
         I.acc.splice(+x.dataset.adel, 1);
         draw(true);
       }),
@@ -4867,7 +4938,7 @@ function openMicInfo(k, row) {
   ${M.url ? `<a href="${M.url}" target="_blank" rel="noopener">Product page ↗</a>` : ""}<button data-mmclose aria-label="Close">✕</button></div>
   <div class="mmGrid"><div><div class="mmPic" id="mmPic">${micImg(k, M)}</div><div id="mm3dShared" class="m" hidden></div>${typeof micModel3D === "object" && micModel3D.has(k) ? '<div class="row"><button class="chip" id="mm3dBtn" aria-pressed="false">3D model</button></div>' : ""}
    <div class="row"><label class="m ptr"><input type="file" id="mmPhoto" accept="image/*" style="display:none"><span class="chip">${inv().photos[k] ? "Replace photo" : "Add a photo"}</span></label>${inv().photos[k] ? '<button class="chip" id="mmPhotoDel">Remove</button>' : ""}</div>
-   <div class="mmSec"><h4>Retail price reference</h4><p>${micRetailFullHTML(dbFor(k) || row)}</p><h4>Options and switches</h4><p>${M.opts || "None"}</p>${(() => {
+   <div class="mmSec"><h4><label for="mmNotes">Your notes</label></h4><textarea id="mmNotes" rows="2" class="mmNotes" placeholder="Notes about this mic (kept with your gear; team members see them)">${esc(inv().notes[k] || "")}</textarea><h4>Retail price reference</h4><p>${micRetailFullHTML(dbFor(k) || row)}</p><h4>Options and switches</h4><p>${M.opts || "None"}</p>${(() => {
      const r = dbFor(k) || row;
      if (!r) return "";
      // vf: checked against the maker's published specs on that date (src); ap: figures worked out, not published.
@@ -4921,6 +4992,9 @@ function openMicInfo(k, row) {
       }
     };
   }
+  $("mmNotes").onchange = () => setItemNote(k, $("mmNotes").value);
+  // Build the 3D view hidden in the background once the card has settled, so pressing "3D model" is instant
+  if ($("mm3dBtn")) setTimeout(() => mmKey === k && !$("micModal").hidden && micModel3D.warmUp(k), 600);
   $("mmPhoto").onchange = () => {
     const f = $("mmPhoto").files[0];
     if (!f) return;
@@ -4947,7 +5021,19 @@ function openMicInfo(k, row) {
   $("micModal").hidden = false;
   $("mmBox").querySelector("[data-mmclose]").focus();
 }
+/* Notes on non-mic gear share inv().notes with mics, keyed "cable:25", "stand:boom", "snake:b24", "iface:ada", "acc:<name>". */
+function gearNoteTd(key, label) {
+  return `<td><input data-gnote="${esc(key)}" value="${esc(inv().notes[key] || "")}" aria-label="${esc(label)} notes" placeholder="Notes" class="w110"></td>`;
+}
+document.addEventListener("change", (e) => { const el = e.target.closest && e.target.closest("[data-gnote]"); if (el) setItemNote(el.dataset.gnote, el.value); });
+function setItemNote(k, text) {
+  const I = inv(), t = String(text || "").trim().slice(0, 2000);
+  if (t) I.notes[k] = t;
+  else delete I.notes[k];
+  save();
+}
 function closeMicInfo() {
+  if (typeof micModel3D === "object") micModel3D.dropWarm();
   $("micModal").hidden = true;
   mmKey = null;
 }
@@ -5915,7 +6001,7 @@ function applyPreset(which) {
         st.groups.push(G);
         return G;
       },
-      vocal = g("rVox", "Lead vocalist", "vox", f + 4, mid, 8),
+      vocal = g("rVox", "Lead vocalist", "vox", f + 8, mid, 8), // 8 ft back: clear of the director spot (overlap warning)
       bass = g("rBass", "Bass guitar amp", "bas", f + d * 0.5, mid - 11, 16),
       lead = g("rLead", "Lead guitar amp", "gtr", f + d * 0.5, mid + 9, 12),
       rhythm = g("rRhy", "Rhythm guitar amp", "gtr", f + d * 0.5, mid + 15, 12);
@@ -5950,10 +6036,10 @@ function applyPreset(which) {
     },
     f = B.front,
     d = B.d;
-  const vocal = add("jVox", "Vocalist", "vox", f + 4, mid, 8),
+  const vocal = add("jVox", "Vocalist", "vox", f + 8, mid, 8), // clear of the director spot
     piano = add("jPiano", "Piano", "pno", f + d * 0.48, 7, 24),
     bass = add("jBass", "Bass", "bas", f + d * 0.54, 14, 16),
-    guitar = add("jGuitar", "Guitar amp", "gtr", f + d * 0.54, 32, 12);
+    guitar = add("jGuitar", "Guitar amp", "gtr", f + d * 0.54, 35, 12); // u 35: clear of the trombones
   const sop = add("jSop", "Soprano sax", "ssx", f + d * 0.78, 7, 10),
     alto = add("jAlto", "Alto saxes", "sax", f + d * 0.78, 14, 14),
     tenor = add("jTen", "Tenor sax", "tsx", f + d * 0.78, 22, 14),

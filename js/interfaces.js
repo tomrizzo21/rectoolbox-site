@@ -154,8 +154,8 @@ function ifaceSection(I, used) {
   ];
   if (I.starterPackage) IF.push(...(I.ifaces || []).map((u) => [u.id, u.name, 1]));
   h += invHead("Interfaces and preamps", "");
-  h += `<table><tr><th>Unit</th><th>Owned</th><th>Added</th><th>In patch order</th></tr>${IF.map(
-    ([id, n, o, u]) => `<tr><td>${esc(n)}</td><td>${o}</td><td>${qtyCtl("ifaceAdd|" + id, I.ifaceAdd[id])}</td><td>${u || tot(id) + " ×"}</td></tr>`,
+  h += `<table><tr><th>Unit</th><th>Owned</th><th>Added</th><th>In patch order</th><th>Notes</th></tr>${IF.map(
+    ([id, n, o, u]) => `<tr><td>${esc(n)}</td><td>${o}</td><td>${qtyCtl("ifaceAdd|" + id, I.ifaceAdd[id])}</td><td>${u || tot(id) + " ×"}</td>${gearNoteTd("iface:" + id, n)}</tr>`,
   ).join("")}</table>`;
   // imported
   if ((I.ifaces || []).length) {

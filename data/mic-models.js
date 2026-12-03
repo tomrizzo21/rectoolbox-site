@@ -66,6 +66,15 @@ const MIC_MODELS = {
   "Audio Technica AT4040": { address: "side", capsule: [0.5, 0.82, 0.8], aim: [0, 0, 1], mount: [0.5, 0, 0.5], mountDir: [0, -1, 0], ok: false },
   "Audio Technica AT4050": { address: "side", capsule: [0.5, 0.82, 0.8], aim: [0, 0, 1], mount: [0.5, 0, 0.5], mountDir: [0, -1, 0], ok: false },
   "Audio Technica AT2035": { address: "side", capsule: [0.5, 0.82, 0.8], aim: [0, 0, 1], mount: [0.5, 0, 0.5], mountDir: [0, -1, 0], ok: false },
+  "Rode NT2-A": { address: "side", capsule: [0.5, 0.8, 0.8], aim: [0, 0, 1], mount: [0.5, 0, 0.5], mountDir: [0, -1, 0], ok: false },
+  "Warm Audio WA-84": { address: "end", capsule: [0.5, 0.97, 0.5], aim: [0, 1, 0], mount: [0.5, 0.3, 0.5], mountDir: [0, -1, 0], ok: false },
+  "Rode NT55": { address: "end", capsule: [0.5, 0.97, 0.5], aim: [0, 1, 0], mount: [0.5, 0.3, 0.5], mountDir: [0, -1, 0], ok: false },
+  "Rode M5": { address: "end", capsule: [0.5, 0.97, 0.5], aim: [0, 1, 0], mount: [0.5, 0.3, 0.5], mountDir: [0, -1, 0], ok: false },
+  "Beyerdynamic M 88 TG": { address: "end", capsule: [0.5, 0.95, 0.5], aim: [0, 1, 0], mount: [0.5, 0.3, 0.5], mountDir: [0, -1, 0], ok: false },
+  "Beyerdynamic M 201 TG": { address: "end", capsule: [0.5, 0.95, 0.5], aim: [0, 1, 0], mount: [0.5, 0.3, 0.5], mountDir: [0, -1, 0], ok: false },
+  "Beyerdynamic M 160": { address: "end", capsule: [0.5, 0.93, 0.5], aim: [0, 1, 0], mount: [0.5, 0.3, 0.5], mountDir: [0, -1, 0], ok: false },
+  "Electro-Voice RE320": { address: "end", capsule: [0.5, 0.93, 0.5], aim: [0, 1, 0], mount: [0.5, 0.3, 0.5], mountDir: [0, -1, 0], ok: false },
+  "Neumann TLM 102": { address: "side", capsule: [0.5, 0.78, 0.8], aim: [0, 0, 1], mount: [0.5, 0, 0.5], mountDir: [0, -1, 0], ok: false },
 };
 /* The model entry for a Mic database / locker name, or null. */
 function micModelFor(name) {

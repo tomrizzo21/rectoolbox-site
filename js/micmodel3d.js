@@ -50,11 +50,49 @@ const micModel3D = (() => {
     return g;
   }
 
+  /* Background warm-up (BACKLOG mic card follow-ups, 2026-11-30): build the viewer for `name` off-screen so opening it
+     later only moves it into the card. Skipped from disk (no model can load) and when the mic has no site model. */
+  let warm = null; // { name, el, v }
+  function warmUp(name) {
+    if (!has(name) || location.protocol === "file:" || !window.THREE || !THREE.GLTFLoader) return;
+    if (warm && warm.name === name) return;
+    dropWarm();
+    const el = document.createElement("div");
+    el.className = "mmPic";
+    el.setAttribute("aria-hidden", "true");
+    el.style.cssText = "position:fixed;left:-10000px;top:0;width:380px;height:380px;visibility:hidden";
+    document.body.appendChild(el);
+    const prev = live;
+    live = null;
+    build(el, name);
+    warm = { name, el, v: live };
+    live = prev;
+  }
+  function dropWarm() {
+    if (!warm) return;
+    dispose(warm.v);
+    warm.el.remove();
+    warm = null;
+  }
+
   /* Open a viewer inside `host` for the mic named `name`. Returns false when that mic has no site model. */
   function open(host, name) {
-    const meta = typeof micModelFor === "function" && micModelFor(name);
-    if (!meta || meta.noSite || !window.THREE || !THREE.GLTFLoader) return false;
+    if (!has(name) || !window.THREE || !THREE.GLTFLoader) return false;
     close();
+    if (warm && warm.name === name) {
+      host.innerHTML = "";
+      while (warm.el.firstChild) host.appendChild(warm.el.firstChild);
+      warm.el.remove();
+      live = warm.v;
+      warm = null;
+      live.redraw();
+      return true;
+    }
+    build(host, name);
+    return true;
+  }
+  function build(host, name) {
+    const meta = micModelFor(name);
     host.innerHTML = `<div class="mm3d"><canvas aria-label="3D model of ${name}"></canvas><div class="mm3dMsg m">Loading the 3D model…</div>
       <div class="mm3dTools"><button class="chip" data-m3="out" title="Zoom out">−</button><button class="chip" data-m3="in" title="Zoom in">+</button>
       <label class="m"><input type="checkbox" data-m3="marks"> Capsule and mount</label></div></div>`;
@@ -115,11 +153,11 @@ const micModel3D = (() => {
     if (location.protocol === "file:") {
       // a page opened straight from disk may not read files next to it (the browser blocks it), so say why
       msg.textContent = "3D models load on rectoolbox.net or from a local web server, not from a page opened as a file.";
-      return true;
+      return;
     }
     load(meta.key).then(
       (scene) => {
-        if (live !== v) return;
+        if (v.dead) return;
         const o = scene.clone(),
           box = new THREE.Box3().setFromObject(o),
           size = box.getSize(new THREE.Vector3()),
@@ -136,15 +174,19 @@ const micModel3D = (() => {
       },
       () => (msg.textContent = "The 3D model could not be loaded."),
     );
-    return true;
   }
 
+  function dispose(v) {
+    if (!v || v.dead) return;
+    v.dead = true;
+    v.ro.disconnect();
+    v.R.dispose();
+  }
   function close() {
-    if (!live) return;
-    live.ro.disconnect();
-    live.R.dispose();
+    dispose(live);
     live = null;
   }
+  function has(name) { const m = typeof micModelFor === "function" && micModelFor(name); return !!(m && !m.noSite); }
 
-  return { open, close, preload, sharedWith, has: (name) => { const m = typeof micModelFor === "function" && micModelFor(name); return !!(m && !m.noSite); } };
+  return { open, close, preload, warmUp, dropWarm, sharedWith, has, warmedFor: () => (warm ? warm.name : null) };
 })();

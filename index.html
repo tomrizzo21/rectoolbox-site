@@ -6,15 +6,16 @@
      come from any https site (mic photos from shops). If js/config.js gets a new Supabase URL, change it here too. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob:; connect-src 'self' data: blob: https://ixoqdbdnjkjccwhykbej.supabase.co wss://ixoqdbdnjkjccwhykbej.supabase.co https://cdn.3dassets.dev; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>Rec Toolbox</title>
+<script src="js/onboarding-sandbox.js"></script>
 <script src="js/storage-migrate.js"></script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Mono:wght@400&display=swap">
 <link rel="stylesheet" href="css/planner.css"><script src="js/theme.js"></script></head><body><div id="shell"><nav id="rail" aria-label="Tools"></nav><div id="app">
 <div id="menubar" role="menubar">
  <div class="menu"><button class="mt">File</button><div class="dd">
-  <button data-act="fileOpen">Open… <span class="sc">Ctrl+O</span></button><button data-act="fileSave">Save <span class="sc">Ctrl+S</span></button><button data-act="fileSaveAs">Save as… <span class="sc">Ctrl+Shift+S</span></button><hr>
+  <button id="fileNewProject" title="new project blank empty start fresh another project keep current">New project… <span class="sc">Ctrl+Alt+N</span></button><button data-act="fileOpen">Open… <span class="sc">Ctrl+O</span></button><button data-act="fileSave">Save <span class="sc">Ctrl+S</span></button><button data-act="fileSaveAs">Save as… <span class="sc">Ctrl+Shift+S</span></button><button id="fileCopyStage" title="import reuse stage scene from another project saved layout bring stage over">Copy stage from another project…</button><hr>
   <button id="photoLayoutOpen">Create layout from a photo…</button>
-  <button data-act="win:file">Export or import layout…</button><button data-act="export">Copy layout to clipboard</button>
-  <hr><button data-act="account">Account…</button><button data-act="settingsExport">Export settings…</button><button data-act="settingsImport">Import settings…</button><input type="file" id="settingsFile" accept=".json,application/json" hidden aria-label="Settings file to import">
+  <button data-act="win:file" data-advanced>Export or import layout…</button><button data-act="export" data-advanced>Copy layout to clipboard</button>
+  <hr><button data-act="account">Account…</button><button data-act="settingsExport" data-advanced>Export settings…</button><button data-act="settingsImport" data-advanced>Import settings…</button><input type="file" id="settingsFile" accept=".json,application/json" hidden aria-label="Settings file to import">
   <hr><button id="templateGalleryFile">Start from a template…</button><div class="ddh">New from preset</div>
   <button data-fieldpreset="hancock-lineup" title="Keeps the same players and mic choices and moves the field sections into this formation. Your current layout is saved first.">Field: Photo lineup</button>
   <button data-preset="jazz" title="Replaces the current stage scene only; field and floor-grid scenes stay untouched.">Stage: Jazz ensemble</button><button data-preset="kit-jazz" title="Replaces the current stage scene only.">Stage: Jazz drum kit</button><button data-preset="kit-rock" title="Replaces the current stage scene only.">Stage: Rock drum kit</button><button data-preset="rock" title="Drum kit, bass amp, lead and rhythm guitar amps and a lead vocalist. Replaces the current stage scene only.">Stage: Rock band</button>
@@ -22,18 +23,19 @@
  <div class="menu"><button class="mt">Edit</button><div class="dd">
   <button data-act="undo">Undo <span class="sc">Ctrl+Z</span></button><button data-act="redo">Redo <span class="sc">Ctrl+Y</span></button><hr><button data-act="delete">Delete selected <span class="sc">Del</span></button><button data-act="options">Options… <span class="sc">Ctrl+,</span></button><button id="themeShortcut">Theme…</button><button data-act="deselect">Deselect <span class="sc">Esc</span></button></div></div>
  <div class="menu" data-planner-only><button class="mt">View</button><div class="dd">
-  <button data-act="view2d">Overhead (2D)</button><button data-act="rotcw">Rotate canvas 90° clockwise</button><button data-act="rotccw">Rotate canvas 90° counter-clockwise</button><button data-act="view3d">3D view</button><hr>
-  <button data-check="tPeople">People</button><button data-check="tSpec">Group spectra</button><button data-check="tSight">Sightlines to the director</button><hr>
-  <button data-check="tMics">Mics</button><button data-check="tPolar">Pickup patterns</button><button data-act="resetpat">Reset all mics to scaled patterns (20 ft)</button><button data-check="tWeb">Bleed web</button><button data-check="tPhase">Phase-risk pairs</button><hr>
-  <button data-check="tCables">Desk and cables</button><button data-check="tCont">Contour lines</button><hr>
-  <button data-act="hash:college">College hashes</button><button data-act="hash:nfl">NFL hashes</button><button data-act="hash:hs">High school hashes</button><button data-act="hash:none">No hashes</button></div></div>
- <div class="menu" data-planner-only><button class="mt">Route</button><div class="dd">
+  <button data-act="view2d">Overhead (2D)</button><button data-act="rotcw" data-advanced>Rotate canvas 90° clockwise</button><button data-act="rotccw" data-advanced>Rotate canvas 90° counter-clockwise</button><button data-act="view3d">3D view</button><hr>
+  <button data-check="tPeople">People</button><button data-check="tSpec" data-advanced>Group spectra</button><button data-check="tSight">Sightlines to the director</button><hr>
+  <button data-check="tMics">Mics</button><button data-check="tPolar">Pickup patterns</button><button data-act="resetpat" data-advanced>Reset all mics to scaled patterns (20 ft)</button><button data-check="tWeb" data-advanced>Bleed web</button><button data-check="tPhase" data-advanced>Phase-risk pairs</button><hr>
+  <button data-check="tCables">Desk and cables</button><button data-check="tCont" data-advanced>Contour lines</button><hr>
+  <button data-act="hash:college" data-advanced>College hashes</button><button data-act="hash:nfl" data-advanced>NFL hashes</button><button data-act="hash:hs" data-advanced>High school hashes</button><button data-act="hash:none" data-advanced>No hashes</button></div></div>
+ <div class="menu" data-planner-only data-advanced><button class="mt">Route</button><div class="dd">
   <button data-act="smart:clean">Smart route: cleanest</button><button data-act="smart:short">Smart route: shortest</button><hr>
   <button data-check="oStock">Use owned cables only</button><button data-check="oClear">No cables under players</button><button data-check="oDesk">Move the desk too</button><button data-check="oRewire" title="Smart route normally leaves hand-drawn cables alone">Re-route hand-drawn cables too</button><hr><button data-act="wiredraw" title="W">Draw cable by hand</button><button data-act="unwireall">Remove all hand-drawn cables</button></div></div>
- <div class="menu" data-planner-only><button class="mt">Sound</button><div class="dd">
+ <div class="menu" data-planner-only data-advanced><button class="mt">Sound</button><div class="dd">
   <button data-act="layoutfreqs">Frequencies in this layout…</button><button data-act="meter">Add sound meter</button><hr><button data-act="win:playback">Playback visualizer</button><button data-act="win:dbchart">Loudness chart</button></div></div>
  <div class="menu"><button class="mt">Window</button><div class="dd" id="winMenu"></div></div>
- <div class="menu"><button class="mt">Help</button><div class="dd"><button id="featureGuideOpen">Feature guide…</button><button data-act="win:help">Mouse and keyboard</button><button data-act="win:roadmap">Future improvements</button><button id="feedbackOpen">Give feedback… <span class="m">Ctrl+?</span></button></div></div>
+ <div class="menu"><button class="mt">Help</button><div class="dd"><button id="featureGuideOpen">Feature guide…</button><button id="onboardingRestart" title="welcome onboarding first sign-in getting started new user starter basic package empty inventory">Show welcome again</button><button id="onboardingPreview" hidden title="simulate new user first visit sandbox test onboarding preview">Preview new-user experience</button><button data-act="win:help">Mouse and keyboard</button><button data-act="win:roadmap">Future improvements</button><button id="feedbackOpen">Give feedback… <span class="m">Ctrl+?</span></button></div></div>
+ <div id="uiMode" class="uiMode" role="group" aria-label="Interface mode"><button data-ui-mode="simple" aria-pressed="true" title="Everyday controls only; search still finds everything">Simple</button><button data-ui-mode="advanced" aria-pressed="false" title="Show every control and analysis option">Advanced</button></div>
  <button id="cmdOpen" class="cmdOpen" title="Find any command, window or setting (Ctrl+K)">Search <span class="sc">Ctrl+K</span></button>
  <span class="apptitle" id="appTitle">Setup planner</span>
 </div>
@@ -43,7 +45,7 @@
   <button data-check="oStock">Use owned cables only</button><button data-check="oClear">No cables under players</button><button data-check="oDesk">Move the desk too</button><button data-check="oRewire" title="Smart route normally leaves hand-drawn cables alone">Re-route hand-drawn cables too</button></div></div>
  <label class="m" hidden>Heatmap <select id="heatQ" aria-label="Heatmap"><option value="off">Off</option><option value="spl">Direct sound</option><option value="tone">Tone (low to bright)</option><option value="room">Total sound with room</option><option value="cover">Mic coverage</option><option value="delay">Timing smear (arrival spread)</option></select></label>
  <button data-check="tPolar" title="Show pickup patterns (also in the View panel)">Pickup patterns</button><span class="tsep"></span>
- <button data-act="layoutfreqs" title="Frequency ranges of the instruments in this layout">Frequencies</button>
+ <button data-act="layoutfreqs" data-advanced title="Frequency ranges of the instruments in this layout">Frequencies</button>
  <span id="smartSt" class="m" style="margin-left:8px"></span><span id="smartPull" style="margin-left:8px"></span>
 </div>
 <nav id="workflow" aria-label="Planner workflow" data-planner-only><span class="workflow-label">Workflow</span><div id="workflowSteps">
@@ -53,7 +55,7 @@
  <button data-workflow="mics" title="Place and manage microphones"><span aria-hidden="true">♩</span> Mics</button>
  <button data-workflow="cabling" title="Manage and route cables"><span aria-hidden="true">⌁</span> Cabling</button>
  <button data-workflow="check" title="Review warnings and checks"><span aria-hidden="true">✓</span> Check</button>
- <button data-workflow="documents" title="Open stage plot and equipment lists"><span aria-hidden="true">▤</span> Documents</button>
+ <button data-workflow="documents" title="Open stage plot, equipment lists and the fieldhouse setup sheet"><span aria-hidden="true">▤</span> Documents</button>
  </div><button id="workflowToggle" aria-expanded="true" aria-controls="workflowSteps" title="Show or hide workflow shortcuts">Hide workflow</button></nav>
 <div id="main">
  <div id="autoL" class="strip v"></div><div id="dockL" class="dock col"></div><div class="split" data-side="left"></div>
@@ -189,7 +191,7 @@
 
  <div class="wc" data-win="view">
   <details class="panelHelp"><summary aria-label="View help">ⓘ Help</summary><p class="m">Choose which layers appear on the canvas. In 3D, additional view options appear here. Pattern size is set per mic: select a mic to change its reach or sensitivity scaling. The bleed web connects mics to up to two other sections within 10 dB of their own section; mics must be visible. Contours require a direct sound, total sound or timing smear heatmap; timing contours use 10 ms steps. Difference from flat changes the Sound pane comparison when a mic attached to a section is selected.</p><p id="view3dNote" class="m">In 3D, analysis height, wall slice and heat volume appear here too.</p></details>
-  <div id="view3dOpts" hidden>
+  <div id="view3dOpts" hidden data-advanced>
    <h4>3D view</h4>
    <div class="row"><span>Analysis height</span><input type="range" id="s3h" min="0" max="40" step="1" value="5" aria-label="Analysis height"><span id="s3hv" class="m">5 ft</span></div>
    <div class="row"><span>Wall slice</span><select id="s3ax" aria-label="Wall slice direction"><option value="off">Off</option><option value="u">Across the field</option><option value="v">Along the field</option></select><input type="range" id="s3p" min="0" max="100" value="50" aria-label="Wall slice position"></div>
@@ -197,20 +199,20 @@
    <div class="row"><label><input type="checkbox" id="s3pick"> Pickup fields</label><label><input type="checkbox" id="s3aim"> Aim lines</label></div>
   </div>
   <h4>Scene</h4>
-  <div class="row"><label><input type="checkbox" id="tPeople"> People</label><label><input type="checkbox" id="tSpec"> Group spectra</label></div>
+  <div class="row"><label><input type="checkbox" id="tPeople"> People</label><label data-advanced><input type="checkbox" id="tSpec"> Group spectra</label></div>
   <div class="row"><label><input type="checkbox" id="tSight"> Sightlines to the director</label></div>
-  <div class="row"><label><input type="checkbox" id="kitGrid"> Drum-kit detail grid (6 in)</label></div>
+  <div class="row" data-advanced><label><input type="checkbox" id="kitGrid"> Drum-kit detail grid (6 in)</label></div>
   <div id="sightSum" class="m"></div>
   <h4>Mics</h4>
   <div class="row"><label><input type="checkbox" id="tMics" checked> Mics</label><label><input type="checkbox" id="tPolar"> Pickup patterns</label></div>
-  <div class="row"><label><input type="checkbox" id="tWeb"> Bleed web</label><label><input type="checkbox" id="tPhase"> Phase-risk pairs</label></div>
+  <div class="row" data-advanced><label><input type="checkbox" id="tWeb"> Bleed web</label><label><input type="checkbox" id="tPhase"> Phase-risk pairs</label></div>
   <h4>Cables</h4>
   <div class="row"><label><input type="checkbox" id="tCables" checked> Desk and cables</label></div>
   <h4>Sound</h4>
   <div class="row"><label>Heatmap <select id="heatView" aria-label="Heatmap in View pane"><option value="off">Off</option><option value="spl">Direct sound</option><option value="tone">Tone (low to bright)</option><option value="room">Total sound with room</option><option value="cover">Mic coverage</option><option value="delay">Timing smear (arrival spread)</option></select></label><button data-act="heatinfo" aria-label="Explain heatmap types">ⓘ</button></div>
-  <div class="row"><label><input type="checkbox" id="tCont"> Contour lines (3 dB steps)</label></div>
-  <div class="row"><label class="m">Heatmap height <input type="number" id="hz" min="0" max="40" step="1" value="5" style="width:56px" aria-label="Heatmap height in feet"> ft</label></div>
-  <div class="row"><label><input type="checkbox" id="cmpDiff"> Spectrum compare as difference from flat</label></div>
+  <div class="row" data-advanced><label><input type="checkbox" id="tCont"> Contour lines (3 dB steps)</label></div>
+  <div class="row" data-advanced><label class="m">Heatmap height <input type="number" id="hz" min="0" max="40" step="1" value="5" style="width:56px" aria-label="Heatmap height in feet"> ft</label></div>
+  <div class="row" data-advanced><label><input type="checkbox" id="cmpDiff"> Spectrum compare as difference from flat</label></div>
   <div class="row"><button data-act="win:sound">Open Sound pane</button></div>
  </div>
  <div class="wc" data-win="space">
@@ -238,21 +240,21 @@
   <details class="panelHelp"><summary aria-label="Cabling help">ⓘ Help</summary><p class="m">Choose routing options for this layout, turn snake boxes on or off, or use the canvas cable tool for hand-drawn routes. Manage owned gear in Inventory.</p></details>
   <h4>Smart route</h4>
   <div class="row"><button data-smart="clean">Cleanest</button><button data-smart="short">Shortest</button></div>
-  <div class="row"><label title="Only use cables you own; off = allow buying, with a shopping list"><input type="checkbox" id="oStock"> Use owned cables only</label><label><input type="checkbox" id="oClear"> No cables under players</label></div>
-  <h4>Cables and snakes</h4><div class="row"><button id="workflowCableInventory">Edit cable inventory…</button><button id="workflowSnakeInventory">Snakes and stage boxes…</button></div><div id="stockBody"></div>
+  <div class="row" data-advanced><label title="Only use cables you own; off = allow buying, with a shopping list"><input type="checkbox" id="oStock"> Use owned cables only</label><label><input type="checkbox" id="oClear"> No cables under players</label></div>
+  <h4>Cables and snakes</h4><div class="row"><button id="workflowCableInventory">Edit cable inventory…</button><button id="workflowSnakeInventory" data-advanced>Snakes and stage boxes…</button></div><div id="stockBody"></div>
  </div>
  <div class="wc" data-win="sound">
   <details class="panelHelp"><summary aria-label="Sound help">ⓘ Help</summary><p class="m">Right-click the canvas to choose a heatmap, add sound meters, or select a mic to compare its sound with its section.</p></details>
-  <div class="row"><button data-act="win:view">View and heatmap options…</button><button data-act="win:console">Warnings and checks…</button><button id="workflowPhase">Phase calculator…</button></div>
+  <div class="row"><button data-act="win:view">View and heatmap options…</button><button data-act="win:console">Warnings and checks…</button><button id="workflowPhase" data-advanced>Phase calculator…</button></div>
   <h4>Heatmap</h4><button data-act="heatinfo">Heatmap explanations…</button>
-  <h4>Sound meters</h4><div class="row"><button id="bMeter">+ Sound meter</button></div><div id="meterList"></div>
-  <h4>Spectrum compare</h4><div id="specCmp" class="m">Select a mic to compare what it hears with its own section alone.</div>
+  <div data-advanced><h4>Sound meters</h4><div class="row"><button id="bMeter">+ Sound meter</button></div><div id="meterList"></div></div>
+  <div data-advanced><h4>Spectrum compare</h4><div id="specCmp" class="m">Select a mic to compare what it hears with its own section alone.</div></div>
   <div id="kitTools" hidden><h4>Drum-kit checks</h4><p class="m">Approximate capsule-to-snare distances based on the layout, not measured phase. Check them with a tape at the real kit.</p><div id="kitDistances" aria-live="polite"></div><div class="row"><button id="kitGlyn">Set Glyn Johns starting positions</button><button id="kitAux">Add auxiliary percussion</button></div><p id="kitToolStatus" class="m" role="status"></p></div>
  </div>
  <div class="wc" data-win="inspector"><div id="selBody" class="m">Tap a section, mic, meter, snake box or the desk.</div></div>
  <div class="wc" data-win="inventory"><div id="tInv"></div></div>
  <div class="wc" data-win="stageplot">
-  <div class="row spCtl"><label class="m">Title <input id="spTitle" placeholder="Band and event, e.g. Fall concert" style="width:240px"></label><label class="m">Date <input id="spDate" placeholder="e.g. Oct 12, call 5 pm" style="width:160px"></label><button id="spPrint">Print…</button><button id="spCSV">Download input list (CSV)</button></div>
+  <div class="row spCtl"><label class="m">Title <input id="spTitle" placeholder="Band and event, e.g. Fall concert" style="width:240px"></label><label class="m">Date <input id="spDate" placeholder="e.g. Oct 12, call 5 pm" style="width:160px"></label><button id="spPrint">Print…</button><button id="spCSV">Download input list (CSV)</button><label class="m" title="Adds setup order, tape marks, interface map, gain notes, truck prep and venue notes, each on its own printed page"><input type="checkbox" id="ssOn"> Fieldhouse setup sheet</label></div>
   <p class="m spCtl">Built from the current Setup planner layout. Change the layout there; this sheet follows.</p>
   <div id="spSheet"></div>
  </div>
@@ -266,10 +268,12 @@
  </div>
  <div class="wc" data-win="room">
   <p class="m" id="rmSpaceNote"></p>
-  <p class="m">How a rectangular room rings and which low notes it boosts or thins out, and whether any mic sits in a bad spot.</p>
+  <p class="m">How a room rings and which low notes it boosts or thins out, and whether any mic sits in a bad spot.</p>
   <div class="row"><label class="m">Length <input id="rmL" type="number" min="6" step="1" class="w60" aria-label="Room length in feet"> ft</label>
    <label class="m">Width <input id="rmW" type="number" min="6" step="1" class="w60" aria-label="Room width in feet"> ft</label>
-   <label class="m">Height <input id="rmH" type="number" min="6" step="1" class="w60" aria-label="Room height in feet"> ft</label>
+   <label class="m" title="For a sloped, peaked or domed ceiling: the wall height where the ceiling is lowest">Height <input id="rmH" type="number" min="6" step="1" class="w60" aria-label="Room height in feet (the lowest ceiling point)"> ft</label>
+   <label class="m">Ceiling <select id="rmShape" aria-label="Ceiling shape"></select></label>
+   <label class="m" id="rmPeakWrap" hidden>Highest point <input id="rmPeak" type="number" min="7" step="1" class="w60" aria-label="Height of the ceiling's highest point in feet"> ft</label>
    <button id="rmFromStage" title="Use the Setup planner's stage or floor-grid size for length and width">Use my stage size</button></div>
   <div class="row"><select id="rmPreset" aria-label="Set all surfaces to a preset"></select>
    <label class="m">People in the room <input id="rmPeople" type="number" min="0" step="1" class="w60" aria-label="People in the room"></label></div>
@@ -400,6 +404,7 @@
 <script src="js/store.js"></script>
 <script src="js/settings-defaults.js"></script>
 <script src="js/settings.js"></script>
+<script src="js/ui-mode.js"></script>
 <script src="js/config.js"></script>
 <script src="js/load-data.js"></script>
 <script src="js/tools.js"></script>
@@ -416,6 +421,7 @@
 <script src="js/analyses.js"></script>
 <script src="js/options.js"></script>
 <script src="js/stageplot.js"></script>
+<script src="js/setupsheet.js"></script>
 <script src="js/phasecalc.js"></script>
 <script src="js/room.js"></script>
 <script src="js/processing.js"></script>
@@ -434,6 +440,7 @@
 <script src="js/feature-usage.js"></script>
 <script src="js/files.js"></script>
 <script src="js/team.js"></script>
+<script src="js/onboarding.js"></script>
 <script src="js/wiredraw.js"></script>
 <!-- three.js r128, kept in the project (vendor/three-r128) so 3D works offline and doesn't depend on a CDN -->
 <script src="vendor/three-r128/three.min.js"></script>

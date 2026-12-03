@@ -39,7 +39,7 @@ function plotSVG() {
       .map((r) => ({ ...r, p: micPos(r.m) }));
   mics.forEach((r) => pts.push(r.p));
   pts.push(st.desk);
-  const boxes = ["b24", "b20", "eth"].filter((id) => st.boxes[id] && st.boxes[id].on).map((id) => st.boxes[id]);
+  const boxes = Object.values(st.boxes).filter((b) => b && b.on); // built-in and custom snakes
   pts.push(...boxes);
   const vs = pts.map((p) => p.v),
     us = pts.map((p) => p.u),
@@ -81,7 +81,7 @@ function pullList() {
       .sort((a, b) => b[1] - a[1])
       .map(([k, n]) => `<li>${n} × ${esc(f(k))}</li>`)
       .join("");
-  const boxes = ["b24", "b20", "eth"].filter((id) => st.boxes[id].on).map((id) => `<li>${esc(st.boxes[id].name)} (${st.boxes[id].trunk} ft trunk)</li>`);
+  const boxes = Object.values(st.boxes).filter((b) => b && b.on).map((b) => `<li>${esc(b.name)} (${b.trunk} ft trunk${b.custom ? `, ${b.cap} in / ${b.returns || 0} returns` : ""})</li>`);
   const buy = LENS.filter((L) => res.bought[L]).map((L) => `${res.bought[L]} × ${L} ft`);
   return `<div class="spCols">
    <div><h4>Mics (${st.mics.length})</h4><ul>${li(byModel)}</ul></div>

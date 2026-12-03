@@ -8,6 +8,8 @@ const RT_DEFAULTS = {
   "planner.selectionMode": "cursor", // cursor, hand, box, or freehand
   "planner.customInstruments": [], // reusable personal custom instrument presets
   "mic.ranking": { groups: {}, categories: {} }, // personal preferences; not team inventory
+  "onboarding.welcomeDone": false, // the new-user welcome (js/onboarding.js) was answered or closed
+  "ui.mode": "simple", // interface mode (js/ui-mode.js): "simple" hides controls marked data-advanced; "advanced" shows all
   "ui.theme": "auto", // colour theme (js/theme.js): "auto" follows the computer's light/dark setting; "dark", "light", "isu"
   "planner.view": null, // planner view toggles and sliders ({ c: checkboxes, v: values, view: "2d" | "3d" }); null = page defaults
 };

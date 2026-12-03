@@ -52,19 +52,54 @@ function roomModes(L, W, H, open = {}, maxF = 300) {
       }
   return out.sort((a, b) => a.f - b.f);
 }
+/* Ceiling shapes (Tom, 2026-11-27). H = wall height at the eaves (the lowest point of the ceiling); P = the highest
+   point. Peaked: an A-frame ridge running front → back down the middle of the width. Sloped: one plane rising from the
+   left wall (H) to the right wall (P). Domed: a smooth dome over the whole room, highest in the middle. The volume and
+   surface areas are integrated from the ceiling height over the floor; they feed the ring time exactly. Room modes
+   have no simple formula for these shapes, so the height modes use the room's average height as an estimate. */
+const CEILING_SHAPES = { flat: "Flat", peaked: "Peaked (A-frame)", sloped: "Single slope", domed: "Domed" };
+function ceilingHeight(shape, H, P, x, y) { // x across the width, y along the length, both 0..1
+  const r = Math.max(0, P - H);
+  if (shape === "peaked") return H + r * (1 - Math.abs(2 * x - 1));
+  if (shape === "sloped") return H + r * x;
+  if (shape === "domed") return H + r * (1 - (2 * x - 1) ** 2) * (1 - (2 * y - 1) ** 2);
+  return H;
+}
+function roomGeometry(L, W, H, shape = "flat", P = H) {
+  if (shape === "flat" || !(P > H)) {
+    const area = { front: W * H, back: W * H, left: L * H, right: L * H, floor: L * W, ceiling: L * W };
+    return { V: L * W * H, area, meanH: H, peak: H, shape: "flat" };
+  }
+  const N = 120, dx = W / N, dy = L / N, h = (i, j) => ceilingHeight(shape, H, P, i / N, j / N);
+  let V = 0, ceil = 0, front = 0, back = 0, left = 0, right = 0;
+  for (let i = 0; i < N; i++) {
+    front += ((h(i, 0) + h(i + 1, 0)) / 2) * dx;
+    back += ((h(i, N) + h(i + 1, N)) / 2) * dx;
+    for (let j = 0; j < N; j++) {
+      const c = (h(i, j) + h(i + 1, j) + h(i, j + 1) + h(i + 1, j + 1)) / 4,
+        gx = ((h(i + 1, j) + h(i + 1, j + 1)) - (h(i, j) + h(i, j + 1))) / (2 * dx),
+        gy = ((h(i, j + 1) + h(i + 1, j + 1)) - (h(i, j) + h(i + 1, j))) / (2 * dy);
+      V += c * dx * dy;
+      ceil += Math.hypot(1, gx, gy) * dx * dy;
+    }
+  }
+  for (let j = 0; j < N; j++) { left += ((h(0, j) + h(0, j + 1)) / 2) * dy; right += ((h(N, j) + h(N, j + 1)) / 2) * dy; }
+  return { V, area: { front, back, left, right, floor: L * W, ceiling: ceil }, meanH: V / (L * W), peak: P, shape };
+}
 /* surf: { front: "drywall", ... } material keys, or one absorption number for every surface (used by the tests). */
-function roomNumbers(L, W, H, surf, people) {
-  const a = (side) => (typeof surf === "number" ? surf : (ROOM_MATERIALS[surf[side]] || ROOM_MATERIALS.drywall).a),
+function roomNumbers(L, W, H, surf, people, shape = "flat", P = H) {
+  const g = roomGeometry(L, W, H, shape, P),
+    a = (side) => (typeof surf === "number" ? surf : (ROOM_MATERIALS[surf[side]] || ROOM_MATERIALS.drywall).a),
     isOpen = (side) => typeof surf !== "number" && surf[side] === "open",
-    area = { front: W * H, back: W * H, left: L * H, right: L * H, floor: L * W, ceiling: L * W },
-    V = L * W * H,
+    area = g.area,
+    V = g.V,
     S = Object.values(area).reduce((x, y) => x + y, 0),
     A = ROOM_SIDES.reduce((sum, [k]) => sum + area[k] * a(k), 0) + people * 5, // sabins (ft²); ~5 per person
     rt = (0.049 * V) / A,
     schroeder = 2000 * Math.sqrt(rt / (V * 0.0283168)),
     open = { L: isOpen("front") || isOpen("back"), W: isOpen("left") || isOpen("right"), H: isOpen("floor") || isOpen("ceiling") },
     openSides = ROOM_SIDES.filter(([k]) => isOpen(k)).map(([, name]) => name),
-    modes = roomModes(L, W, H, open),
+    modes = roomModes(L, W, g.meanH, open),
     // Below ~30 Hz there is little musical energy, so clusters and gaps are only looked for above it.
     axial = modes.filter((m) => m.kind === "axial" && m.f >= 30 && m.f <= Math.max(schroeder, 120)),
     clusters = [],
@@ -75,7 +110,7 @@ function roomNumbers(L, W, H, surf, people) {
     if (y.f / x.f < 1.05) clusters.push([x, y]);
     else if (y.f / x.f > 1.25 && x.f < schroeder) gaps.push([x, y]);
   }
-  return { V, S, A, rt, schroeder, modes, clusters, gaps, open, openSides, openArea: ROOM_SIDES.filter(([k]) => isOpen(k)).reduce((s, [k]) => s + area[k], 0) };
+  return { V, S, A, rt, schroeder, modes, shape: g.shape, meanH: g.meanH, peak: g.peak, ceilingArea: g.area.ceiling, clusters, gaps, open, openSides, openArea: ROOM_SIDES.filter(([k]) => isOpen(k)).reduce((s, [k]) => s + area[k], 0) };
 }
 const modeName = (m) => `${m.f.toFixed(0)} Hz (${m.p},${m.q},${m.r})`;
 
@@ -165,6 +200,8 @@ function renderRoom() {
   const L = +$("rmL").value,
     W = +$("rmW").value,
     H = +$("rmH").value,
+    shape = $("rmShape").value,
+    P = shape === "flat" ? H : +$("rmPeak").value,
     surf = roomSurf(),
     people = Math.max(0, +$("rmPeople").value || 0),
     out = $("rmOut");
@@ -172,14 +209,20 @@ function renderRoom() {
     out.innerHTML = `<p class="err">Enter length, width and height in feet (6 ft or more).</p>`;
     return;
   }
+  $("rmPeakWrap").hidden = shape === "flat";
+  if (shape !== "flat" && !(P > H)) {
+    out.innerHTML = `<p class="err">Enter the ceiling's highest point, above the ${H} ft wall height.</p>`;
+    return;
+  }
   settings.set("room.size", [L, W, H]);
   settings.set("room.surfaces", surf);
   settings.set("room.people", people);
+  settings.set("room.ceiling", { shape, peak: P });
   if (roomSpaceType && st?.bgs?.[roomSpaceType]) {
-    st.bgs[roomSpaceType].roomAcoustics = { height: H, surfaces: { ...surf } };
+    st.bgs[roomSpaceType].roomAcoustics = { height: H, surfaces: { ...surf }, ceiling: { shape, peak: P } };
     save();
   }
-  const n = roomNumbers(L, W, H, surf, people),
+  const n = roomNumbers(L, W, H, surf, people, shape, P),
     mostlyOpen = n.openArea > n.S / 2,
     ring = n.rt < 0.6 ? "dry" : n.rt < 1.2 ? "lively" : n.rt < 2 ? "reverberant" : "very reverberant",
     axial = n.modes.filter((m) => m.kind === "axial").slice(0, 8),
@@ -188,7 +231,8 @@ function renderRoom() {
      <div class="card"><span class="m">Ring time (RT60)</span><b>${mostlyOpen ? "–" : n.rt.toFixed(2) + " s"}</b><span class="m">${mostlyOpen ? "mostly open: little room sound" : ring}</span></div>
      <div class="card"><span class="m">Modes rule below</span><b>${low ? n.schroeder.toFixed(0) + " Hz" : "–"}</b><span class="m">Schroeder frequency</span></div>
      <div class="card"><span class="m">Lowest resonance</span><b>${low ? low.f.toFixed(0) + " Hz" : "none"}</b><span class="m">${low ? `${low.kind}, along the ${low.p ? "length" : low.q ? "width" : "height"}` : "no pair of facing surfaces"}</span></div>
-     <div class="card"><span class="m">Volume</span><b>${Math.round(n.V).toLocaleString()} ft³</b><span class="m">${Math.round(n.V * 0.0283168)} m³</span></div></div>
+     <div class="card"><span class="m">Volume</span><b>${Math.round(n.V).toLocaleString()} ft³</b><span class="m">${Math.round(n.V * 0.0283168)} m³${n.shape !== "flat" ? ` · average height ${n.meanH.toFixed(1)} ft` : ""}</span></div></div>
+   ${n.shape !== "flat" ? `<p class="m"><b>${CEILING_SHAPES[n.shape]} ceiling:</b> the volume and ceiling area (${Math.round(n.ceilingArea).toLocaleString()} ft²) are worked out from its shape, so the ring time accounts for it. Room modes are only calculated exactly for a box, so the floor-to-ceiling modes here use the average height (${n.meanH.toFixed(1)} ft). In a real ${{ domed: "domed", peaked: "peaked", sloped: "sloped" }[n.shape]} room those modes spread out over a range of frequencies rather than sitting on single lines${n.shape === "domed" ? ", and a dome can focus reflections toward one spot below its centre: listen for a hot spot there" : ""}. Treat the chart's height modes as a guide.</p>` : ""}
    ${low ? modeChart(n) : ""}
    ${low ? `<p class="m">Tall lines: axial modes (strongest, between two facing surfaces). Medium: tangential. Short: oblique.</p>` : ""}
    ${low ? `<p class="m"><b>Schroeder frequency (about ${n.schroeder.toFixed(0)} Hz):</b> Below this point, the room can make particular bass notes sound boomy or weak, depending on where you listen. Above it, the room's effect tends to sound more like general echo or reverberation. The change is gradual, and this number is only an estimate${n.openSides.length ? ', especially with open sides' : ''}.</p>` : ""}
@@ -199,7 +243,7 @@ function renderRoom() {
    ${n.gaps.length ? `<li>Thin spots: few modes between ${n.gaps.map(([a, b]) => `${a.f.toFixed(0)} and ${b.f.toFixed(0)} Hz`).join(", ")}; notes in those gaps can sound weaker in the room.</li>` : ""}
    <li>${mostlyOpen ? "Mostly open: the room adds little, so mics can sit further back; wind and outside noise matter more." : n.rt > 1.5 ? "Long ring time: put mics closer to the sources, use more directional patterns and point their dead side at the room." : n.rt < 0.5 ? "Dry room: you can back mics off for a more natural blend." : "Moderate ring time: normal close and section mic distances work."}</li></ul>
    <h4>Mics in this room</h4>${roomMicChecks(L, W, n, surf)}
-   <p class="m">Textbook estimate for a rectangular room (Sabine, materials averaged around 500 Hz–1 kHz). Openings, risers, curtains and an audience change it${n.openSides.length ? "; with open sides the ring time is only a rough guide" : ""}.</p>`;
+   <p class="m">Textbook estimate for a ${n.shape === "flat" ? "rectangular room" : "room with this footprint"} (Sabine, materials averaged around 500 Hz–1 kHz). Openings, risers, curtains and an audience change it${n.openSides.length ? "; with open sides the ring time is only a rough guide" : ""}.</p>`;
   initModeChart(n);
 }
 function applyRoomPreset(key) {
@@ -230,6 +274,10 @@ function openRoom() {
   $("rmL").value = roomSpaceType ? B.d : L;
   $("rmW").value = roomSpaceType ? B.w : W;
   $("rmH").value = spaceRoom?.height || H;
+  const photoShape = roomSpaceType && st.bgs?.[roomSpaceType]?.photoReference?.ceilingShape,
+    ceil = spaceRoom?.ceiling || (roomSpaceType ? null : setting("room.ceiling"));
+  $("rmShape").value = CEILING_SHAPES[ceil?.shape] ? ceil.shape : CEILING_SHAPES[photoShape] ? photoShape : "flat";
+  $("rmPeak").value = ceil?.peak > +$("rmH").value ? ceil.peak : "";
   $("rmPeople").value = useSpace ? st.groups.reduce((sum, g) => sum + groupPlayerCount(g), 0) : (setting("room.people") || 0);
   const surfaces = spaceRoom?.surfaces || saved;
   if (surfaces) for (const [k] of ROOM_SIDES) $("rm_" + k).value = ROOM_MATERIALS[surfaces[k]] ? surfaces[k] : "drywall";
@@ -255,7 +303,8 @@ function openRoom() {
     applyRoomPreset($("rmPreset").value);
     $("rmPreset").value = "";
   };
-  ["rmL", "rmW", "rmH", "rmPeople", ...ROOM_SIDES.map(([k]) => "rm_" + k)].forEach((id) =>
+  $("rmShape").innerHTML = Object.entries(CEILING_SHAPES).map(([k, n]) => `<option value="${k}">${n}</option>`).join("");
+  ["rmL", "rmW", "rmH", "rmPeak", "rmShape", "rmPeople", ...ROOM_SIDES.map(([k]) => "rm_" + k)].forEach((id) =>
     $(id).addEventListener("input", renderRoom),
   );
   $("rmFromStage").onclick = fillRoomFromStage;

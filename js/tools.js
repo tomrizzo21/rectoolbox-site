@@ -205,8 +205,11 @@ function initRail() {
   };
   applyRailCollapsed();
   applyTool();
-  if (TOOL === "stageplot") setTimeout(renderStagePlot, 0); // after the planner has routed once
-  if (TOOL === "phase") setTimeout(openPhaseCalc, 0);
-  if (TOOL === "room") setTimeout(openRoom, 0);
-  if (TOOL === "freq") setTimeout(openFreqChart, 0);
+  // Reopening on a tool: wait until every script has loaded (room.js and others come after this one, and a timer can
+  // fire between two scripts while the next is still downloading), and after the planner has routed once.
+  const later = (f) => (document.readyState === "loading" ? addEventListener("DOMContentLoaded", () => setTimeout(f, 0), { once: true }) : setTimeout(f, 0));
+  if (TOOL === "stageplot") later(() => renderStagePlot());
+  if (TOOL === "phase") later(() => openPhaseCalc());
+  if (TOOL === "room") later(() => openRoom());
+  if (TOOL === "freq") later(() => openFreqChart());
 }

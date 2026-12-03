@@ -1827,6 +1827,14 @@
     if (r==='vocal') {
       const vocal=available.filter(k=>/vocal|voice|speech/i.test((dbFor(k)||{}).u||'') || /LDC/i.test(MODELS[k].type||''));
       if(vocal.length) available=vocal;
+      else {
+        // No vocal mic meets the stated pattern: a vocal mic that only misses the pattern (e.g. a cardioid SM58 for a
+        // supercardioid spot) still beats an instrument mic that happens to match it (Tom, 2026-11-13: never an i5
+        // or e609 on a singer). The mic list still flags the pattern mismatch.
+        const near=Object.keys(MODELS).filter(k=>guideStock(k)>=need && /^check \S+ pattern$/.test(guideFit(k,s,t).why||'') &&
+          (/vocal|voice|speech/i.test((dbFor(k)||{}).u||'') || /LDC/i.test(MODELS[k].type||'')));
+        if(near.length) available=near;
+      }
     }
       // Personal ranking is applied only to owned, compatible mics explicitly ordered by the user.
       // It never replaces a manual pick or the guide's fixed choices, and does not relax technique requirements.

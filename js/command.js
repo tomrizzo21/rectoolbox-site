@@ -34,7 +34,12 @@ function inPlannerValue(fn) {
 }
 /* Open the window holding el and point at it. */
 function revealControl(win, el) {
-  showWin(win);
+  // Simple mode hides advanced controls (js/ui-mode.js); showing one switches to Advanced and says so.
+  if (uiMode() === "simple" && isAdvancedOnly(el)) {
+    setUiMode("advanced");
+    setTimeout(() => status("Switched to Advanced mode to show this control. Use the Simple button in the top bar to go back."), 0);
+  }
+  if (win) showWin(win);
   requestAnimationFrame(() => {
     el.scrollIntoView({ block: "center" });
     el.focus();
@@ -50,8 +55,9 @@ function buildCommands() {
     const key = where + "|" + label;
     if (!label || seen.has(key)) return;
     seen.add(key);
-    items.push({ label, where, run, keys: extra.keys || "", state: extra.state, reveal: extra.reveal, set: extra.set, tool: extra.tool });
+    items.push({ label, where, run, keys: extra.keys || "", state: extra.state, reveal: extra.reveal, set: extra.set, tool: extra.tool, adv: !!extra.adv });
   };
+  for (const [m, name] of Object.entries(UI_MODES)) add("Switch to " + name + " mode", "Interface mode", () => setUiMode(m), { keys: "simple advanced mode interface beginner expert all controls hide show more fewer", state: () => uiMode() === m, reveal: () => { const b = document.querySelector(`[data-ui-mode="${m}"]`); b.focus(); b.classList.add("flash"); setTimeout(() => b.classList.remove("flash"), 1500); } });
   // Tools on the rail
   for (const [k, x] of Object.entries(TOOLS)) add(x.name, "Tool", () => switchTool(k), { keys: "go to switch " + x.tip + ' ' + (TOOL_GROUPS.find(g => g.keys.includes(k))?.name || ''), tool: k, reveal: () => switchTool(k) });
   add('Cables', 'Canvas › View', inPlanner(() => $('tCables').click()), {keys:'show hide cable lines desk wires canvas', tool:'planner', state:()=>$('tCables').checked, set:inPlannerValue(value=>{ if($('tCables').checked!==value) $('tCables').click(); }), reveal:inPlanner(()=>revealControl('view',$('tCables')))});
@@ -67,7 +73,7 @@ function buildCommands() {
       const run = () => b.click(),
         state = b.dataset.check ? () => $(b.dataset.check).checked : null;
       const target = b.dataset.check && $(b.dataset.check);
-      add(cleanText(b), menu, planner ? inPlanner(run) : run, { state, keys: b.title, tool: planner ? "planner" : null,
+      add(cleanText(b), menu, planner ? inPlanner(run) : run, { state, keys: b.title, tool: planner ? "planner" : null, adv: isAdvancedOnly(b) || isAdvancedOnly(target),
         reveal: target ? () => revealControl(target.closest('.wc[data-win]')?.dataset.win, target) : undefined,
         set: target ? value => { if (target.checked !== value) target.click(); } : undefined });
     });
@@ -92,6 +98,7 @@ function buildCommands() {
     const label = b.id === "smartRun" ? "Run smart route (" + SMART_NAMES[setting("smartRoute.mode")] + ")" : cleanText(b);
     add(label, "Toolbar", inPlanner(() => b.click()), {
       keys: b.title,
+      adv: isAdvancedOnly(b),
       state: b.dataset.check ? () => $(b.dataset.check).checked : null,
     });
   });
@@ -102,6 +109,7 @@ function buildCommands() {
   for (const [label, mode] of [['Cursor mode','cursor'],['Hand pan mode','hand'],['Box selection','box'],['Freehand selection','lasso']]) add(label, 'Canvas tool', inPlanner(() => { $('selectionModeMenu').querySelector(`[data-selection-mode="${mode}"]`).click(); }), {keys:'select lasso drag rectangle multiple sections cursor hand', tool:'planner', reveal:inPlanner(()=>{ $('selectionModeButton').focus(); $('selectionModeButton').classList.add('flash'); setTimeout(()=>$('selectionModeButton').classList.remove('flash'),1500); })});
   add('Space type', 'Space', inPlanner(() => revealControl('space',$('bgType'))), {keys:'background field stage floor room change dimensions', tool:'planner', reveal:inPlanner(()=>revealControl('space',$('bgType')))});
   add('Use owned cables only', 'Cabling', inPlanner(() => { showWin('cables'); $('oStock').click(); }), {keys:'stock only limit owned cable no shopping list', tool:'planner', state:()=>$('oStock').checked, set:value=>{ if($('oStock').checked!==value) $('oStock').click(); }, reveal:inPlanner(()=>revealControl('cables',$('oStock')))});
+  add('Pin selected object', 'Inspector', inPlanner(() => { const o=pinTarget(sel); if(!o) { status('Select a section, mic, snake box or the desk to pin it.'); return; } setPin(o,!o.pin); }), {keys:'lock freeze fix keep pin unpin smart route optimise optimize automatic stop moving section instrument cable snake box stand mic desk', tool:'planner', state:()=>!!pinTarget(sel)?.pin, reveal:inPlanner(() => { const o=pinTarget(sel); if(o) { showWin('inspector'); $('pinObj')?.focus(); } else status('Select a section, mic, snake box or the desk, then use Pin in the Inspector or right-click menu.'); })});
   add('Run smart route', 'Canvas › Smart route', inPlanner(() => runSmart(setting('smartRoute.mode'))), {keys:'optimize reroute cable clean shortest', tool:'planner', reveal:inPlanner(() => window.openPlannerSubmenu('Smart route'))});
   add('Measure distance on canvas', 'Canvas', inPlanner(() => window.startPlannerMeasure()), {keys:'measuring tape ruler distance', tool:'planner', reveal:inPlanner(() => window.openPlannerContext())});
   add('Heatmap explanations', 'Canvas › Heatmap', inPlanner(() => openHeatInfo()), {keys:'heat map meaning types explain coverage tone timing direct sound', tool:'planner', reveal:inPlanner(() => window.openPlannerSubmenu('Heatmap'))});
@@ -110,6 +118,8 @@ function buildCommands() {
   add('Limit mic database to my inventory', 'Mic database', () => { showWin('micdb'); $('dbOwnedOnly').click(); }, {keys:'owned microphones filter my gear locker stock', tool:'micdb', state:()=>$('dbOwnedOnly').checked, set:value=>{ showWin('micdb'); if($('dbOwnedOnly').checked!==value) $('dbOwnedOnly').click(); }, reveal:()=>revealControl('micdb',$('dbOwnedOnly'))});
   add('Add a microphone', 'Mic database', () => { showWin('micdb'); openAddMic(); }, {keys:'add microphone custom quick entry ai prompt published specs', tool:'micdb', reveal:()=>revealControl('micdb',$('addMicOpen'))});
   add('Microphone retail price', 'Mic database', () => { showWin('micdb'); $('dbQ').focus(); }, {keys:'mic cost price sweetwater retail per microphone', tool:'micdb', reveal:()=>revealControl('micdb',$('dbQ'))});
+  add('Notes on my gear', 'Inventory', () => { switchTool('inventory'); showWin('gear'); document.querySelector('.wc[data-win=gear] [data-tab=acc]')?.click(); const f=document.querySelector('#ivAcc [data-gnote]'); if (f) f.focus(); }, {keys:'note notes comment remark cable cables stand stands snake snakes interface preamp accessory accessories gear inventory', tool:'inventory', reveal:() => { switchTool('inventory'); showWin('gear'); document.querySelector('.wc[data-win=gear] [data-tab=acc]')?.click(); revealControl('gear',document.querySelector('#ivAcc [data-gnote]')); }});
+  add('Notes on my mics', 'Inventory', () => { switchTool('inventory'); showWin('gear'); document.querySelector('.wc[data-win=gear] [data-tab=mics]').click(); const f=document.querySelector('[data-mnote]'); if (f) f.focus(); }, {keys:'note notes comment remark mic microphone inventory gear personal', tool:'inventory', reveal:() => { switchTool('inventory'); showWin('gear'); document.querySelector('.wc[data-win=gear] [data-tab=mics]').click(); revealControl('gear',document.querySelector('[data-mnote]')); }});
   add('My microphone preferences', 'Inventory', () => { switchTool('inventory'); showWin('gear'); document.querySelector('.wc[data-win=gear] [data-tab=mics]').click(); openMicRanking(); }, {keys:'rank reorder favorite preferred mic category tube ldc sdc personal', tool:'inventory', reveal:() => { switchTool('inventory'); showWin('gear'); document.querySelector('.wc[data-win=gear] [data-tab=mics]').click(); revealControl('gear',$('micRankOpen')); }});
   if ($('railAdmin') && !$('railAdmin').hidden) add('Admin dashboard', 'Administration', () => $('railAdmin').click(), {keys:'admin review feedback users submissions', tool:TOOL});
   add('Give feedback', 'Help', () => $('feedbackOpen').click(), {keys:'feedback bug issue report screenshot annotation', tool:TOOL, reveal:()=>{ $('feedbackOpen').focus(); }});
@@ -118,7 +128,7 @@ function buildCommands() {
   add('Add musicians', 'Instrumentation', inPlanner(() => { showWin('layout'); $('nsName').focus(); }), {keys:'add section instrument musicians players group', tool:'planner', reveal:inPlanner(()=>revealControl('layout',$('nsName')))});
   add('Start from a template', 'Space', inPlanner(() => $('templateGallerySpace').click()), {keys:'gallery presets jazz rock drum kit hancock band layout', tool:'planner', reveal:inPlanner(()=>revealControl('space',$('templateGallerySpace')))});
   add('Create layout from a photo', 'File', () => $('photoLayoutOpen').click(), {keys:'photo picture image ai stage import layout rtb', tool:'planner', reveal:()=>{ $('photoLayoutOpen').focus(); }});
-  for (const [id,label,keys] of [['compressor','Compressor guide','compression dynamics threshold ratio attack release knee vocal drums mix bus'],['eq','Equalizer guide','eq frequency gain bandwidth q filters'],['gate','Gate guide','noise gate threshold range hold release'],['limiter','Limiter guide','limiting peak ceiling true peak'],['saturation','Saturation guide','exciter harmonic distortion drive parallel'],['transient','Transient shaper guide','attack sustain drum punch'],['eqmulti','Multiband EQ guide','equalizer three band multiple parametric frequencies bandwidth q'],['sidechain','Detector filter compressor guide','compressor frequency detector sidechain high pass filter'],['dynamicEq','Dynamic EQ guide','dynamic equalizer frequency compression band threshold'],['deesser','De-esser guide','sibilance vocal ess frequency compression']]) {
+  for (const [id,label,keys] of [['compressor','Compressor guide','compression dynamics threshold ratio attack release knee vocal drums mix bus'],['eq','Equalizer guide','eq frequency gain bandwidth q filters'],['gate','Gate guide','noise gate threshold range hold release'],['limiter','Limiter guide','limiting peak ceiling true peak'],['saturation','Saturation guide','exciter harmonic distortion drive parallel'],['transient','Transient shaper guide','attack sustain drum punch'],['eqmulti','Multiband EQ guide','equalizer three band multiple parametric frequencies bandwidth q'],['sidechain','Detector filter compressor guide','compressor frequency detector sidechain high pass filter'],['dynamicEq','Dynamic EQ guide','dynamic equalizer frequency compression band threshold'],['deesser','De-esser guide','sibilance vocal ess frequency compression'],['reverb','Reverb guide','room hall plate decay pre-delay space ambience damping'],['delay','Delay guide','echo slapback feedback tempo bpm repeats throw'],['expander','Expander guide','downward expansion bleed noise spill threshold range'],['multiband','Multiband compressor guide','multi band dynamics crossover low end mastering'],['chorus','Chorus and doubler guide','doubling double track modulation rate depth thicken'],['imager','Stereo imager guide','width wide mono bass mid side stereo'],['pitch','Pitch correction guide','autotune auto-tune tuning retune speed humanize key scale'],['harmonizer','Vocal harmonizer guide','harmony interval pitch shift octave backing vocals detune']]) {
     const show=()=>{ switchTool('processing'); const picker=$('procType'); if(picker.value!==id) { picker.value=id; picker.dispatchEvent(new Event('change')); } };
     add(label, 'Processing techniques', ()=>{ show(); $('procPreset').focus(); }, {keys, tool:'processing', reveal:()=>{ show(); revealControl('processing',$('procType')); }});
   }
@@ -161,6 +171,7 @@ function buildCommands() {
         set: toggle ? value => { if (el.checked !== value) el.click(); } : undefined,
         tool: Object.keys(TOOLS).find(t => TOOLS[t].wins.includes(win)),
         keys: win === "view" ? "show hide view" : "",
+        adv: isAdvancedOnly(el),
       });
     });
   });
@@ -203,14 +214,19 @@ function commandIntent(q) {
   const terms = q.toLowerCase().replace(/\b(where|how|do|i|is|the|a|an|to|on|in|my|me|please|can|you|show|hide|enable|disable|turn|off|find|locate|canvas)\b/g, ' ').replace(/\bmicrophones?\b/g, 'mic').replace(/[^a-z0-9]+/g, ' ').trim();
   return { guide, desired, terms, words: terms.split(/\s+/).filter(Boolean).map(w => w === 'microphone' || w === 'microphones' || w === 'mics' ? 'mic' : w) };
 }
+function startsWord(text, w) {
+  for (let i = text.indexOf(w); i >= 0; i = text.indexOf(w, i + 1)) if (i === 0 || !/[a-z0-9]/.test(text[i - 1])) return true;
+  return false;
+}
 function scoreCommand(it, words, q) {
   const label = it.label.toLowerCase(),
     all = (label + " " + it.where + " " + it.keys).toLowerCase();
   if (!words.every((w) => all.includes(w))) return -1;
   if (label === q) return 5;
   if (label.startsWith(q)) return 3;
-  if (words.every((w) => label.includes(w))) return 2;
-  return 1;
+  if (words.every((w) => startsWord(label, w))) return 2;
+  // A word found only inside another word ("lock" in "clockwise") ranks below a real match in the search terms.
+  return words.every((w) => startsWord(all, w)) ? 1 : 0.5;
 }
 function renderCommands() {
   const q = cmdInput.value.trim().toLowerCase(),
@@ -228,8 +244,9 @@ function renderCommands() {
     ? cmdShown
         .map((it, i) => {
           const st_ = it.state ? (it.state() ? " · on" : " · off") : "";
+          const adv = it.adv && uiMode() === "simple" ? " · Advanced" : "";
           const verb = intent.guide ? "Show where: " : intent.desired !== null ? (intent.desired ? "Show: " : "Hide: ") : "";
-          return `<li role="option" id="cmd${i}" data-i="${i}" aria-selected="${i === cmdPick}" class="${i === cmdPick ? "on" : ""}"><span>${verb}${esc(it.label)}</span><span class="m">${esc(it.where)}${st_}</span></li>`;
+          return `<li role="option" id="cmd${i}" data-i="${i}" aria-selected="${i === cmdPick}" class="${i === cmdPick ? "on" : ""}"><span>${verb}${esc(it.label)}</span><span class="m">${esc(it.where)}${st_}${adv}</span></li>`;
         })
         .join("")
     : `<li class="m">Nothing matches "${esc(cmdInput.value)}".</li>`;
@@ -243,7 +260,10 @@ function runCommand(i) {
   if (intent.guide && it.reveal) it.reveal();
   else if (intent.desired !== null && it.set) it.set(intent.desired);
   else it.run();
-  status(it.where + ": " + it.label + (intent.desired !== null ? (intent.desired ? " on" : " off") : ""));
+  const msg = it.where + ": " + it.label + (intent.desired !== null ? (intent.desired ? " on" : " off") : "");
+  // Advanced controls still run in Simple mode; say where to see them.
+  if (it.adv && uiMode() === "simple" && !(intent.guide && it.reveal)) status(msg + " · an Advanced control: switch to Advanced in the top bar (or search \"where is " + it.label + "\") to see it.");
+  else if (!(intent.guide && it.reveal && it.adv)) status(msg);
 }
 function openCommands() {
   closeMenus();

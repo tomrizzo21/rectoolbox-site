@@ -179,7 +179,104 @@ const files = (() => {
     status(`Opened “${d.name}”.`);
   }
 
+  /* ---------- New project / Copy stage (Tom, 2026-11-30) ----------
+     A project is a saved layout: it holds its own field, stage and floor-grid scenes. New project asks to save the
+     open one, keeps a safety copy in the browser's library, starts an empty scene (gear and inventory carry over)
+     and saves it under its name straight away, so both projects are in File › Open. */
+  function newProject() {
+    open("New project");
+    $("fileBody").innerHTML = `<div class="row"><label class="m" style="flex:1">Name <input id="fileName" maxlength="120" style="max-width:none;width:100%" aria-label="Project name"></label></div>
+      <div class="row"><label class="m">Start with <select id="fileStart" aria-label="Start new project with"><option value="field">Empty football field</option><option value="stage">Empty stage</option><option value="grid">Empty floor grid</option><option value="template">A template…</option></select></label></div>
+      <p class="m">${doc ? `“${esc(doc.name)}” stays in File › Open.` : "The current layout is kept as a copy in File › Open (this browser)."} Your gear list carries over.</p>
+      <div class="row"><button data-file="createProject">Create</button><button data-fileclose>Cancel</button></div>`;
+    $("fileName").focus();
+  }
+  function blankProject(type) {
+    const keep = st.bg;
+    st.bg = { type };
+    let scene;
+    try { scene = starterScene(type); } finally { st.bg = keep; }
+    const s = { ...clone(scene), bg: { type }, inv: clone(st.inv), stock: clone(st.stock), buy: st.buy, nextId: st.nextId || 1 };
+    if (st.bgs) s.bgs = clone(st.bgs); // stage and grid sizes are a preference, not content
+    if (type === "stage") s.rots = { stage: 90 };
+    return s;
+  }
+  async function createProject() {
+    const name = $("fileName").value.trim(),
+      start = $("fileStart").value;
+    if (!name) return say("Enter a name.");
+    if (!(await okToLeave())) return;
+    saveLayoutSnapshot(doc ? `${doc.name} (before new project “${name}”)` : `Before new project “${name}”`);
+    applyLayout(JSON.stringify(blankProject(start === "template" ? "stage" : start)));
+    window.save();
+    zoomFit();
+    draw();
+    setDoc(null);
+    await save(name, { asNew: true });
+    if (start === "template") $("templateGalleryFile").click();
+  }
+  async function copyStageList() {
+    open("Copy stage from another project");
+    const body = $("fileBody");
+    body.innerHTML = `<p class="m">Loading…</p>`;
+    let html = `<p class="m">Brings that project's stage (sections, mics, risers, boxes, desk, stage size) into this one. Your field and floor-grid scenes are not touched; the current layout is saved to this browser's library first.</p>`;
+    if (signedIn()) {
+      try {
+        const rows = await accountList();
+        html += `<h4>In your account</h4>` + (rows.length ? `<table class="fileList">${rows.map((r) => `<tr data-id="${esc(r.id)}"><td><b>${esc(r.name)}</b><br><span class="m">${when(r.updated_at)}</span></td><td class="fileBtns"><button data-file="stageAccount">Copy stage</button></td></tr>`).join("")}</table>` : `<p class="m">Nothing saved to your account yet.</p>`);
+      } catch (e) {
+        html += `<p class="warn">Couldn't load your layouts: ${esc(e.message)}</p>`;
+      }
+    }
+    let snaps = [];
+    try { snaps = layoutSnapshots(); } catch (e) { /* unreadable library shown as empty */ }
+    const staged = snaps.filter((x) => stageOf(x.state));
+    html += `<h4>In this browser</h4>` + (staged.length ? `<table class="fileList">${staged.slice().reverse().map((x) => `<tr data-snap="${esc(x.id)}"><td><b>${esc(x.name)}</b><br><span class="m">${when(x.updatedAt || x.createdAt)}</span></td><td class="fileBtns"><button data-file="stageBrowser">Copy stage</button></td></tr>`).join("")}</table>` : `<p class="m">No layouts in this browser have a stage.</p>`);
+    body.innerHTML = html;
+  }
+  /* The stage scene of a saved layout: the top level when it was saved on the stage, else scenes.stage. */
+  function stageOf(data) {
+    if (!data) return null;
+    const sc = data.bg && data.bg.type === "stage" ? data : data.scenes && data.scenes.stage;
+    if (!sc || !Array.isArray(sc.groups) || !(sc.groups.length || (sc.mics || []).length || (sc.risers || []).length)) return null;
+    const scene = {};
+    for (const k of SCENE_KEYS) if (sc[k] !== undefined) scene[k] = clone(sc[k]);
+    return { scene, size: data.bgs && data.bgs.stage, rot: data.rots && data.rots.stage };
+  }
+  function putStage(x, from) {
+    saveLayoutSnapshot(`Before copying the stage from “${from}”`);
+    undoStack.push(JSON.stringify(st));
+    redoStack = [];
+    const s = clone(st),
+      onStage = s.bg && s.bg.type === "stage";
+    if (onStage) Object.assign(s, x.scene);
+    else (s.scenes = s.scenes || {}).stage = x.scene;
+    if (x.size) (s.bgs = s.bgs || {}).stage = clone(x.size);
+    if (x.rot !== undefined) (s.rots = s.rots || {}).stage = x.rot;
+    applyLayout(JSON.stringify(s));
+    if (!onStage) switchBg("stage");
+    window.save();
+    zoomFit();
+    draw();
+    close();
+    status(`Copied the stage from “${from}”. Undo (Ctrl+Z) puts the old stage back.`);
+  }
+
   const actions = {
+    createProject: () => createProject(),
+    stageAccount: async (row) => {
+      const r = await (await cl()).from("layouts").select("name,data").eq("id", row.dataset.id).single();
+      if (r.error) return say("Couldn't open it: " + r.error.message);
+      const x = stageOf(r.data.data);
+      if (!x) return say(`“${r.data.name}” has no stage.`);
+      putStage(x, r.data.name);
+    },
+    stageBrowser: (row) => {
+      const snap = layoutSnapshots().find((y) => y.id === row.dataset.snap),
+        x = snap && stageOf(snap.state);
+      if (!x) return say("That layout has no stage.");
+      putStage(x, snap.name);
+    },
     doSaveAs: () => {
       const n = $("fileName").value.trim();
       if (!n) return say("Enter a name.");
@@ -255,9 +352,15 @@ const files = (() => {
         e.stopPropagation();
         close();
       }
-      if (e.key === "Enter" && e.target.id === "fileName") actions.doSaveAs();
+      if (e.key === "Enter" && e.target.id === "fileName") $("fileHead").textContent === "New project" ? createProject() : actions.doSaveAs();
     });
+    $("fileNewProject").addEventListener("click", () => { if (TOOL !== "planner") switchTool("planner"); newProject(); });
+    $("fileCopyStage").addEventListener("click", () => { if (TOOL !== "planner") switchTool("planner"); copyStageList(); });
     document.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.altKey && !e.shiftKey && e.key.toLowerCase() === "n") {
+        e.preventDefault();
+        return $("fileNewProject").click();
+      }
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
       const k = e.key.toLowerCase();
       if (k === "s") {
@@ -270,6 +373,6 @@ const files = (() => {
     });
     title();
   }
-  return { init, save, saveAs, openList, title, get doc() { return doc; }, dirty };
+  return { init, save, saveAs, openList, newProject, copyStageList, stageOf, title, get doc() { return doc; }, dirty };
 })();
 files.init();

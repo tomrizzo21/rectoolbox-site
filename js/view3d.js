@@ -135,6 +135,7 @@
       }
     }
   }
+  window.__pins3d = () => (scene ? scene.children.filter((o) => o.name === "pinMark").map((o) => o.userData.pinned) : []); // for tests
   window.__bleedWeb3d = () => scene ? scene.children.filter(o=>o.name==='bleedWeb').length : 0;
   window.plannerSpectra3dState = () => scene ? scene.children.filter(o=>o.name==='groupSpectrum').map(o=>({id:o.userData.sectionId,style:o.userData.spectrumStyle})) : [];
   function build(skipHeat = false) {
@@ -236,6 +237,21 @@
         }
       }
     }
+    // Pin markers (js/app.js setPin): a red map pin above each pinned section, mic, snake box and the desk, matching
+    // the 📌 in the 2D view. Pinned objects are the ones smart route leaves alone.
+    const pinMark3 = (v, u, z, key) => {
+      const pin = new THREE.Group(), red = mat(0xc0392b, 1);
+      const needle = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 3, 6), mat(0x777777, 1));
+      needle.position.y = 1.5;
+      const head = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), red);
+      head.position.y = 3.5;
+      pin.add(needle, head);
+      pin.position.copy(P3(v, u, z));
+      pin.name = "pinMark";
+      pin.userData.pinned = key;
+      scene.add(pin);
+    };
+    for (const G of st.groups) if (G.pin) pinMark3(G.v, G.u, elevAt(G.v, G.u) + ((KIND[G.kind] || {}).h || 6) + 1, "g:" + G.k);
     refreshSpectra();
     if ($("s3mic").checked) {
       const res = solve();
@@ -249,6 +265,7 @@
         head.userData.plannerMic = m.id;
         head.position.copy(P3(q.v, q.u, micZ(m)));
         scene.add(head);
+        if (m.pin) pinMark3(q.v, q.u, micZ(m) + 0.5, "m:" + m.id);
         // Pickup field and aim line (BACKLOG B0, js/pickup3d.js): aimed along the mic's floor angle, tilted down to
         // the players (about 4 ft up) of its section.
         if ($("s3pick").checked || $("s3aim").checked) {
@@ -276,6 +293,7 @@
         );
         bx.position.copy(P3(b.v, b.u, b === st.desk ? 1.5 : 0.5));
         scene.add(bx);
+        if (b.pin) pinMark3(b.v, b.u, b === st.desk ? 3 : 1, b === st.desk ? "desk" : "b:" + Object.keys(st.boxes).find((k) => st.boxes[k] === b));
       }
     }
     refreshBleedWeb();

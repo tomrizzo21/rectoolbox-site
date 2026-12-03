@@ -89,6 +89,7 @@
       header('Microphone · '+m.model);
       item('Open mic info',()=>openMicInfo(m.model)); item('Change mic model…',()=>chooseMic(m));
       item('Mic settings',()=>editSelection(target,'mM'));
+      item('Pin (smart route leaves it alone)',()=>setPin(m,!m.pin),!!m.pin);
       item('Remove mic from layout',()=>{ if(confirm('Remove '+m.model+' from this layout?')) { st.mics=st.mics.filter(x=>x!==m); sel=null; draw(true); status('Mic removed from layout.'); } });
     } else if (target?.t==='g') {
       const g=gOf(target.k); if (!g) return;
@@ -100,8 +101,15 @@
       item('Rotate section…',()=>editSelection(target,'eR'));
       item('Show this section’s spectrum',()=>{ const visible = g.spectrumHidden!==true && $('tSpec').checked; g.spectrumHidden=visible; if(!visible) setBox('tSpec',true); draw(true); window.refreshPlannerSpectra3d?.(); },g.spectrumHidden!==true && $('tSpec').checked);
       submenu('Spectrum style', parent => [['Use default',''],['Bars','bars'],['Line','line'],['Filled area','area']].forEach(([label,value])=>item(label,()=>{ if(value) g.spectrumStyle=value; else delete g.spectrumStyle; g.spectrumHidden=false; setBox('tSpec',true); draw(true); window.refreshPlannerSpectra3d?.(); },(g.spectrumStyle||'')===value,parent,true)));
+      item('Pin (smart route leaves it alone)',()=>setPin(g,!g.pin),!!g.pin);
       item('Section settings',()=>editSelection(target,'eN'));
       item('Remove section…',()=>{ editSelection(target,'eN'); $('eDelG')?.click(); });
+    } else if (target?.t==='b' || target?.t==='d') {
+      const o=pinTarget(target); if (!o) return;
+      header(target.t==='d' ? 'Recording desk' : 'Snake box · '+o.name);
+      item('Pin (smart route leaves it alone)',()=>setPin(o,!o.pin),!!o.pin);
+      item(target.t==='d' ? 'Desk details' : 'Snake box settings',()=>editSelection(target,'pinObj'));
+      submenu('Smart route', parent => { item('Cleanest',()=>runSmart('clean'),undefined,parent); item('Shortest',()=>runSmart('short'),undefined,parent); item('Routing options…',()=>showWin('cables'),undefined,parent); });
     } else {
       header('Canvas');
       item('Reset view',()=>{ if ($('v3').hidden) zoomFit(); else $('s3reset').click(); });
@@ -123,7 +131,7 @@
   const surfaces=[$('f'),$('c3')];
   surfaces.forEach(surface => {
     surface.setAttribute('tabindex','0');
-    surface.addEventListener('keydown', e => { if(e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); const r=surface.getBoundingClientRect(); show({clientX:r.left+r.width/2,clientY:r.top+r.height/2},sel && (sel.t==='m'||sel.t==='g') ? sel : null); } });
+    surface.addEventListener('keydown', e => { if(e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); const r=surface.getBoundingClientRect(); show({clientX:r.left+r.width/2,clientY:r.top+r.height/2},sel && 'mgbd'.includes(sel.t) ? sel : null); } });
     surface.addEventListener('pointerdown', e => { if(e.button!==2) return; const g=e.target.closest?.('g[data-t]'); right={x:e.clientX,y:e.clientY,moved:false,target:g ? {t:g.dataset.t,k:g.dataset.k} : surface.id==='c3' ? window.planner3dPick?.(e.clientX,e.clientY) : null}; },true);
     surface.addEventListener('pointermove', e => { if(right && Math.hypot(e.clientX-right.x,e.clientY-right.y)>5) right.moved=true; },true);
     surface.addEventListener('contextmenu', e => { e.preventDefault(); if (right?.moved) { right=null; return; } const target=right?.target || null; right=null; show(e,target); });

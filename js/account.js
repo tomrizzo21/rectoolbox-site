@@ -24,7 +24,7 @@ const account = (() => {
     lastSync = null;
   const watchers = []; // onChange(fn): told the user (or null) whenever the session is checked; js/team.js uses it
 
-  const usable = () => !!(cfg.url && cfg.key) && (!!window.__fakeSupabase || /^https?:$/.test(location.protocol));
+  const usable = () => !window.__rtSandbox && !!(cfg.url && cfg.key) && (!!window.__fakeSupabase || /^https?:$/.test(location.protocol));
   const here = () => location.origin + location.pathname;
   const syncState = () => store.getJSON(SYNC_KEY, null, "account sync state");
   const setSyncState = (version) => store.setJSON(SYNC_KEY, { user: user.id, version });
@@ -240,6 +240,9 @@ const account = (() => {
     },
     signOut: async (c) => {
       if (dirty) await push();
+      // Forget which account this browser last matched: someone else may use it next, and their changes must not
+      // upload silently into this account when it signs in again (the app asks which settings win instead).
+      store.remove(SYNC_KEY);
       check(await c.auth.signOut());
       say("Signed out. Your settings stay in this browser.");
     },

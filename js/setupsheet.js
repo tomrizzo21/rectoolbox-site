@@ -23,9 +23,21 @@ function ssMarks() {
 
 function ssIfaceMap() {
   const used = new Set(inputRows().map((r) => r.t));
+  if (st.interfaceMapping) {
+    const result = evaluateInterfaceMapping(st.interfaceMapping);
+    if (result.errors.length) return `<tr><td colspan="4">Connection mapping unavailable: ${esc(result.errors.join('; '))}</td></tr>`;
+    return st.interfaceMapping.devices.map((d, k) => {
+      const ins = result.inputs.filter(x => x.instanceId === d.id);
+      return `<tr><td>${k + 1}</td><td>${esc(d.name)}</td><td>${ins.length ? ins.map(x => `${esc(x.kind || (x.mic ? 'mic' : 'line'))} ${x.input} → DAW ${x.t}${x.dawLabel ? ' (' + esc(x.dawLabel) + ')' : ''}${x.dead ? ' (dead)' : x.disabled ? ' (disabled)' : ''}`).join(', ') : '—'}</td><td>${ins.length ? `${ins.filter(x => used.has(x.t)).length} used${d.port ? ' · ' + esc(d.port) : ''}` : 'Not connected'}</td></tr>`;
+    }).join('');
+  }
   return rigList()
     .map((id, k) => {
       const ins = rigInputs().filter((x) => x.idx === k + 1);
+      if (!ins.length) {
+        const unit = ifaceDef(id);
+        return `<tr><td>${k + 1}</td><td>${esc(unit.label || unit.name)}</td><td>—</td><td>No modeled mic inputs</td></tr>`;
+      }
       const a = ins[0].t,
         z = ins[ins.length - 1].t,
         dead = ins.filter((x) => x.dead).map((x) => x.input),
@@ -84,7 +96,7 @@ function renderSetupSheet() {
     <li>Set gain with the band playing its loudest passage: peaks around −12 dBFS, never over −6 dBFS.</li>
     <li>Turn pads on where the input list says "pad on"; close mics on brass and drums usually need them.</li>
     <li>Match gain within a section so its mics balance; record at 24-bit so low levels are fine.</li>
-    <li>One interface is the clock master; the others follow it over ADAT. Check every unit shows lock before recording.</li></ul></section>
+    <li>If interfaces are digitally linked, select one clock master and check each follower is locked using the connection's clocking method before recording.</li></ul></section>
    <section class="ssPage"><h3>Truck prep</h3>${ssTruck()}
    <h3>Venue notes</h3><ul><li>${esc(SS_VENUES.horton)}</li><li>${esc(SS_VENUES.ipf)}</li></ul>
    ${venue ? `<p class="m">Planner venue setting: ${esc($("venue").selectedOptions[0]?.textContent || $("venue").value)}.</p>` : ""}</section>`,

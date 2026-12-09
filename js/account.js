@@ -310,6 +310,22 @@ const account = (() => {
 
   /* ---------- start ---------- */
   function init() {
+    if (location.protocol === "http:" && location.port === "8000" &&
+        ["127.0.0.1", "localhost"].includes(location.hostname) && !window.__rtSandbox) {
+      const note = $("acctLocal");
+      note.hidden = false;
+      note.textContent = "Local preview uses your real RTB account and permissions. Account changes sync to RTB. ";
+      if (location.hostname === "127.0.0.1") {
+        const link = document.createElement("a");
+        link.href = "http://localhost:8000" + location.pathname + "#local-account";
+        link.textContent = "Open local account sign-in";
+        note.append(link);
+      } else if (location.hash === "#local-account") {
+        history.replaceState(null, "", location.pathname + location.search);
+        setTimeout(open, 0);
+      }
+    }
+
     $("acctModal").addEventListener("click", (e) => {
       if (e.target.id === "acctModal" || e.target.closest("[data-acctclose]")) close();
       const b = e.target.closest("[data-acct]");

@@ -6,9 +6,9 @@ const adminUI = (() => {
   const when=x=>x?new Date(x).toLocaleString():'Never';
   async function check(){
     const seq=++generation, user=account.user;
-    $('railAdmin').hidden=true;available=false;
+    micStudio.access(false);$('railAdmin').hidden=true;available=false;
     if(!user){modal.hidden=true;body.textContent='';return;}
-    try { const yes=await catalogUI.isAdmin();if(seq!==generation||account.user?.id!==user.id)return;available=yes;$('railAdmin').hidden=!yes; if(!yes){modal.hidden=true;body.textContent='';} }
+    try { const yes=await catalogUI.isAdmin();if(seq!==generation||account.user?.id!==user.id)return;available=yes;micStudio.access(yes);$('railAdmin').hidden=!yes; if(!yes){modal.hidden=true;body.textContent='';} }
     catch(e){if(seq===generation) {modal.hidden=true;body.textContent='';}}
   }
   async function load(){

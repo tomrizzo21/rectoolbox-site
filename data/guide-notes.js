@@ -18,6 +18,7 @@ const GUIDE_REFS = {
   dpaWB: ["DPA Mic University: How to mic woodwinds and brass", "https://www.dpamicrophones.com/mic-university/how-to-mic-woodwinds-and-brass"],
   dpaTpt: ["DPA Mic University: How to mic a trumpet and trombone", "https://www.dpamicrophones.com/mic-university/how-to-mic-a-trumpet-and-trombone"],
   dpaClar: ["DPA Mic University: How to mic a clarinet", "https://www.dpamicrophones.com/mic-university/how-to-mic/how-to-mic-a-clarinet/"],
+  dpaSax: ["DPA Mic University: How to mic a saxophone", "https://www.dpamicrophones.com/mic-university/how-to-mic/how-to-mic-a-saxophone/"],
   dpaFlute: ["DPA Mic University: How to mic a flute or recorder", "https://dpamicrophones.com/mic-university/how-to-mic-a-flute-or-recorder"],
   dpaPiano: ["DPA Mic University: How to mic a grand piano", "https://www.dpamicrophones.com/mic-university/how-to-mic-a-grand-piano"],
   dpaMount: ["DPA Mic University: How to mount an instrument microphone", "https://www.dpamicrophones.com/mic-university/how-to-mount-an-instrument-microphone"],
@@ -40,6 +41,10 @@ const GUIDE_REFS = {
   crowd2: ["Pro Sound Web: In the studio, tips for recording an audience", "https://www.prosoundweb.com/in-the-studio-tips-for-recording-an-audience/"],
   impacts: ["Violet Design: How to make impact sounds", "https://violetrecording.com/how-to-make-impact-sounds/"],
   shure: ["Shure: Making an independent recording (points to Shure's Microphone Techniques for Recording booklet)", "https://www.shure.com/en-US/insights/making-an-independent-recording-part-2"],
+  shureRecording: ["Shure: Microphone techniques for recording", "https://www.shure.com/en-US/docs/education/Microphone-Techniques-for-Recording"],
+  shureGuitar: ["Shure PGA81 guide: Acoustic guitar placement", "https://www.shure.com/en-US/docs/guide/PGA81"],
+  yamahaPiano: ["Yamaha: Piano range", "https://usa.yamaha.com/products/contents/musical_instrument_guide/piano/trivia/trivia007.html"],
+  izotopeDrums: ["iZotope: Microphone placement", "https://izotope.com/community/blog/microphone-placement-101-part2"],
 };
 // Shared processing blocks, so the same idea reads the same everywhere.
 const GP = {
@@ -77,8 +82,8 @@ const GUIDE_NOTES = {
   Vocalist: {
     source: [
       "The voice comes from the mouth, with breath and plosive bursts (p, b) firing straight forward from it.",
-      "Sibilance (s, sh, t) is strongest on-axis at about 5–8 kHz; angling the mic slightly off the mouth line softens it.",
-      "Close in, a directional mic adds bass (proximity effect); moving in and out on loud notes keeps the level and tone steady.",
+      "Sibilance (s, sh, t) can sound prominent around 5–8 kHz, though it varies by voice and microphone; try a small angle change and listen.",
+      "Close in, a directional mic can add bass (proximity effect). Changing distance affects both level and tone, so use movement deliberately and listen for a consistent result.",
     ],
     acc: [
       { item: "Pop filter", level: "needed", why: "Stops plosive bursts hitting the capsule within a few inches of the mouth.", cond: true },
@@ -97,13 +102,13 @@ const GUIDE_NOTES = {
       ],
       live: [GP.hpf("100–120 Hz", "Cuts stage rumble and handling noise and gives feedback less low end to grab."), GP.comp("4:1", "5–10 ms", "60–100 ms", "4–8 dB", "Keeps the vocal above the band as the singer moves.")],
     },
-    refs: [GUIDE_REFS.shure, GUIDE_REFS.dpaClose],
+    refs: [GUIDE_REFS.shure, GUIDE_REFS.shureRecording, GUIDE_REFS.dpaClose],
   },
   "Acoustic guitar": {
     source: [
-      "The soundhole puts out a strong low-mid boom; the top (soundboard) and the 12th-fret area give a more balanced tone.",
+      "The soundhole can emphasize a full low-mid sound; the soundboard and 12th-fret area are useful starting points for a different balance. Listen and adjust for the instrument and room.",
       "The fingerboard and pick area carry the string detail and attack; the bridge area is warmer and fuller.",
-      "Close in, fret squeaks and breathing are loud; 8–12 in back keeps them in proportion.",
+      "Close placement can emphasize fret squeaks and breathing; try 8–12 in as a starting point and adjust by ear.",
     ],
     acc: [{ item: "Shock mount", level: "suggested", why: "Small condensers on boom stands pick up foot taps through the floor.", cond: true }],
     proc: {
@@ -115,13 +120,13 @@ const GUIDE_NOTES = {
       ],
       live: [GP.hpf("100–120 Hz", "Acoustic guitars feed back first in the low mids; a higher high-pass and a narrow cut at the ringing frequency help.")],
     },
-    refs: [GUIDE_REFS.shure],
+    refs: [GUIDE_REFS.shure, GUIDE_REFS.shureGuitar],
   },
   "Bass amp": {
     source: [
       "The speaker cone's centre is brightest; towards the edge the tone gets darker and rounder.",
       "Bass wavelengths are long, so a mic right at the grille hears the speaker; a DI hears the instrument itself, without the amp.",
-      "Mic and DI arrive at different times; line them up or the low end thins out.",
+      "The mic and DI can arrive at different times. Listen to their blend and check polarity and timing if the low end becomes weaker.",
     ],
     acc: [{ item: "Single-channel DI box", level: "suggested", why: "A clean DI track alongside the amp mic is standard and gives the mix a solid low end." }],
     proc: {
@@ -130,7 +135,7 @@ const GUIDE_NOTES = {
         CUT("it sounds muddy or the notes blur together", "200–400 Hz", "−2 to −4 dB", "wide (Q about 1)", "Clears the low mids the bass shares with everything else."),
         BOOST("the bass disappears on phones and laptops", "700 Hz–1 kHz", "+1 to +3 dB", "medium (Q 1–2)", "Small speakers can't play the fundamental; the harmonics carry the notes."),
         GP.comp("4:1", "10–30 ms", "100–200 ms", "4–6 dB", "Bass needs a steady level to anchor the mix."),
-        GP.align("Amp mic and DI arrive a few milliseconds apart; aligning them keeps the low end solid."),
+        GP.align("The amp mic and DI can arrive at different times; compare aligned and unaligned blends and keep the sound you prefer."),
       ],
       live: [],
     },
@@ -142,7 +147,7 @@ const GUIDE_NOTES = {
       {
         match: "^Direct input",
         rec: [
-          { kind: "Blend with the cab mic", set: [["Delay", "delay the DI by about 1–3 ms (or nudge it in the DAW) until the two line up"], ["Polarity", "flip the DI if the blend gets thinner"], ["Balance", "DI for the low end, mic for the tone; start equal and adjust"]], why: "The amp and speaker make the mic's signal arrive later than the DI." },
+          { kind: "Blend with the cab mic", set: [["Delay", "compare timing in the DAW; sound travel is about 0.9 ms per foot, plus any device latency"], ["Polarity", "compare both polarities and listen for changes in the blend"], ["Balance", "blend DI and mic to taste"]], why: "Speaker distance and device latency can make the mic arrive later than the DI; alignment is a listening choice." },
           HP("30 Hz", "Removes sub-sonic rumble."),
           LPF("string, fret or pickup noise is audible", "5–8 kHz", "A DI hears everything, including the fret noise the speaker would roll off."),
         ],
@@ -152,15 +157,15 @@ const GUIDE_NOTES = {
   },
   "Electric guitar amp": {
     source: [
-      "The tone changes a lot across the speaker: dust cap = bright and harsh, halfway out = balanced, edge = dark.",
-      "Tilting the mic off-axis softens the top end, like moving it toward the edge.",
+      "The tone changes across the speaker: the centre often sounds brighter and the edge more mellow; the best spot depends on the speaker and microphone.",
+      "Tilting the mic off-axis can soften the top end, though the result varies by microphone and speaker.",
       "A room mic adds space but arrives later than the close mic; check the two together.",
     ],
     acc: [{ item: "Inline pad (−20 dB)", level: "suggested", why: "A condenser room or close mic in front of a loud amp can overload the preamp; most condensers also have a built-in pad.", cond: true }],
     proc: {
       rec: [
         GP.hpf("80–100 Hz"),
-        LPF("it sounds fizzy or hissy on top", "8–10 kHz", "Speakers don't produce much above 5–6 kHz; anything higher is mostly fizz and noise."),
+        LPF("it sounds fizzy or hissy on top", "8–10 kHz", "A gentle low-pass may reduce fizz; compare with the unfiltered track so useful brightness is retained."),
         CUT("it sounds harsh or ice-picky", "2–4 kHz (sweep to find it)", "−2 to −4 dB", "narrow (Q 3–5)", "A narrow peak in the speaker's response; a wide cut would dull the guitar."),
         GP.align("Close and room mics arrive milliseconds apart; check polarity and alignment before blending."),
       ],
@@ -185,7 +190,7 @@ const GUIDE_NOTES = {
   },
   Trumpet: {
     source: [
-      "Nearly all of the sound, and almost all of the high end, leaves the bell; the body and valves add very little.",
+      "The bell is a major sound source; its radiation pattern varies with frequency and playing.",
       "The bell beams the highs straight ahead: on-axis is brightest; aiming off-axis (up to about 45°) gives a warmer, rounder sound.",
       "Brass is very loud close up (DPA notes peaks well above 140 dB right at the bell), and valve noise grows as you get closer.",
     ],
@@ -207,7 +212,7 @@ const GUIDE_NOTES = {
   },
   Trombone: {
     source: [
-      "Like the trumpet, almost all of the sound leaves the bell, with the highs beamed forward.",
+      "The bell is a major sound source, and higher frequencies tend to be more directional.",
       "The bell sits lower and further forward and the slide moves: leave room so the player can't hit the mic.",
       "Aiming across the bell rather than into it gives a warmer, less blasting tone.",
     ],
@@ -229,7 +234,7 @@ const GUIDE_NOTES = {
   Saxophone: {
     source: [
       "Sound comes from both the bell and the open tone holes along the body; the most natural sound captures both.",
-      "Aiming only into the bell gives a honky, bright sound that misses the lower notes, which come out of the keys.",
+      "Aiming only into the bell can emphasize a midrange-heavy sound and miss some tone-hole contributions; the balance changes with the notes played.",
       "Key clicks and pad noise get loud close to the body; small moves (DPA: about a centimetre, or 10°) change the balance.",
     ],
     acc: [{ item: "Clip-on instrument mount", level: "suggested", why: "Keeps the mic at the same spot as the player moves (common live)." }],
@@ -242,7 +247,7 @@ const GUIDE_NOTES = {
       ],
       live: [],
     },
-    refs: [GUIDE_REFS.dpaWB, GUIDE_REFS.recBrass],
+    refs: [GUIDE_REFS.dpaSax, GUIDE_REFS.dpaWB, GUIDE_REFS.recBrass],
   },
   Flute: {
     source: [
@@ -268,7 +273,7 @@ const GUIDE_NOTES = {
     source: [
       "Most of the sound comes out of the open tone holes along the body, not the bell; a mic only on the bell misses much of the range.",
       "Place the mic where it can 'see' the whole instrument, e.g. above and in front, aimed at the middle of the body.",
-      "Key noise (pads and keys clicking) is loud close to the body, especially with condensers: back off to 1–2 ft if you hear it.",
+      "A close mic may pick up pad and key clicks; if they distract, try backing off or changing the mic angle.",
     ],
     acc: [{ item: "Shock mount", level: "suggested", why: "A sensitive condenser close in also hears stand and floor noise.", cond: true }],
     proc: {
@@ -312,7 +317,7 @@ const GUIDE_NOTES = {
     acc: [{ item: "Shock mount", level: "suggested", why: "Pedal thumps travel through the floor into stands.", cond: true }],
     proc: {
       rec: [
-        GP.hpf("30–40 Hz", "Removes pedal thumps without touching the lowest notes."),
+        FIX("pedal or floor rumble obscures the piano", "EQ: high-pass", [["Frequency", "start around 20–30 Hz"], ["Slope", "12 dB/oct"]], "A standard piano's lowest fundamental is about 27.5 Hz; compare with bypass and preserve the low notes."),
         CUT("it sounds muddy in the mix", "200–400 Hz", "−1 to −3 dB", "wide (Q about 1)", "Clarity next to bass and guitars."),
         SHELF("it sounds dull or far away", "8 kHz and up", "+1 to +2 dB", "Brings the attack and air forward."),
         GP.comp("2:1", "20–30 ms", "150–300 ms", "1–3 dB", "Very light, or none, for solo piano."),
@@ -320,12 +325,12 @@ const GUIDE_NOTES = {
       ],
       live: [],
     },
-    refs: [GUIDE_REFS.dpaPiano],
+    refs: [GUIDE_REFS.dpaPiano, GUIDE_REFS.yamahaPiano],
   },
   "Drum kit": {
     source: [
       "Each drum radiates from both heads; the kick's punch is at the beater head, its boom inside the shell.",
-      "Overheads hear the cymbals and the whole kit; the snare should be the same distance from both overheads, or the snare thins out.",
+      "Overheads hear the cymbals and the whole kit; equal snare distances are a useful starting point for a centered snare. Listen in mono and adjust the pair to suit the kit.",
       "Every mic hears every drum: polarity and distance between mics matter more than on any other instrument.",
     ],
     acc: [
@@ -372,7 +377,7 @@ const GUIDE_NOTES = {
       {
         match: "^Snare bottom",
         rec: [
-          { kind: "Polarity", set: [["Polarity", "flip (invert) against the snare top mic"], ["Check", "with it flipped, the two together should sound fuller, not thinner"]], why: "The bottom mic faces the top mic, so the heads move it the opposite way." },
+          { kind: "Polarity", set: [["Polarity", "compare normal and flipped (inverted) against the snare top mic"], ["Check", "listen to the combined sound and choose the setting that works for this placement"]], why: "Top and bottom mic signals may combine differently depending on placement and timing; inversion is a starting check, not a guarantee." },
           HP("200–400 Hz", "It's there for the snare wires; the top mic carries the body."),
           BOOST("the wires don't sizzle enough", "5–8 kHz", "+2 to +4 dB", "medium (Q 1–2)", "Where the wires' rattle sits."),
           { kind: "Level", set: [["Blend", "6–12 dB under the snare top, to taste"]], why: "A little adds sizzle; too much sounds like a hi-hat." },
@@ -412,7 +417,7 @@ const GUIDE_NOTES = {
         ],
       },
     ],
-    refs: [GUIDE_REFS.shure],
+    refs: [GUIDE_REFS.shure, GUIDE_REFS.izotopeDrums],
   },
   "Concert bass drum": {
     source: [

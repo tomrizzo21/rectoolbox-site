@@ -1,6 +1,5 @@
 /* 3D mic model viewer for the Mic database's info card (BACKLOG A-mic3d): one model from models/mics/<key>.glb
-   (data/mic-models.js says which mics have one), drag to orbit, wheel or pinch-free +/- to zoom, double-click to
-   reset, and optional markers: green = capsule and the way it faces, red = live rear face, orange = mount and the
+   (data/mic-models.js says which mics have one), drag to orbit, wheel or pinch-free +/- to zoom, a reset button, and optional markers: green = capsule and the way it faces, red = live rear face, orange = mount and the
    direction the stand comes from, blue = clamp pivot.
    It draws only when something changes (load, drag, zoom, resize), never in a loop: these models are 150k faces and
    a continuous loop made a test machine crawl (2026-11-13). Loaded models are kept, so reopening a card is instant. */
@@ -94,10 +93,11 @@ const micModel3D = (() => {
   function build(host, name) {
     const meta = micModelFor(name);
     host.innerHTML = `<div class="mm3d"><canvas aria-label="3D model of ${name}"></canvas><div class="mm3dMsg m">Loading the 3D model…</div>
-      <div class="mm3dTools"><button class="chip" data-m3="out" title="Zoom out">−</button><button class="chip" data-m3="in" title="Zoom in">+</button>
+      <div class="mm3dTools"><button class="chip" data-m3="out" title="Zoom out">−</button><button class="chip" data-m3="in" title="Zoom in">+</button><button class="chip" data-m3="reset" title="Reset view">Reset view</button>
       <label class="m"><input type="checkbox" data-m3="marks"> Capsule and mount</label></div></div>`;
     const cv = host.querySelector("canvas"),
       msg = host.querySelector(".mm3dMsg"),
+      marksControl = host.querySelector("[data-m3=marks]"),
       R = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true }),
       S = new THREE.Scene(),
       cam = new THREE.PerspectiveCamera(30, 1, 0.001, 50);
@@ -142,7 +142,7 @@ const micModel3D = (() => {
       redraw();
     });
     cv.addEventListener("wheel", (e) => (e.preventDefault(), (v.dist *= Math.exp(e.deltaY * 0.001)), redraw()), { passive: false });
-    cv.addEventListener("dblclick", () => ((v.az = 0.6), (v.el = 0.15), (v.dist = v.home), redraw()));
+    host.querySelector("[data-m3=reset]").addEventListener("click", () => ((v.az = 0.6), (v.el = 0.15), (v.dist = v.home), redraw()));
     host.querySelectorAll("[data-m3=in],[data-m3=out]").forEach((b) =>
       b.addEventListener("click", () => ((v.dist *= b.dataset.m3 === "in" ? 0.8 : 1.25), redraw())),
     );
@@ -168,7 +168,7 @@ const micModel3D = (() => {
         const mk = markers(meta, box, size, centre);
         mk.visible = false;
         S.add(mk);
-        host.querySelector("[data-m3=marks]").addEventListener("change", (e) => ((mk.visible = e.target.checked), redraw()));
+        marksControl.addEventListener("change", (e) => ((mk.visible = e.target.checked), redraw()));
         msg.textContent = `${Math.round(size.y * 1000)} mm tall · ${meta.address}-address · drag to turn, wheel to zoom`;
         redraw();
       },

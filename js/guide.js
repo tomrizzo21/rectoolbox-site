@@ -368,7 +368,7 @@
           T(
             "Player-carried drum",
             "Place a small dynamic near the rim and leave clear marching movement.",
-            P("Drum mic", "Shure SM57", [0.5, 2.8, -1.5], [0, 2.75, -0.7], "6–12 in", "Cardioid; clamp or short boom."),
+            P("Drum mic", "Shure SM57", [0.8, 2.8, -0.9], [0, 2.75, -0.7], "6–12 in", "Cardioid; clamp or short boom."),
           ),
         ],
       },
@@ -1359,7 +1359,8 @@
         w: 0.75,
         hands: [c.clone().add(V(-0.62, 0.1, 0.15)), c.clone().add(V(0.62, 0.1, 0.15))],
         elbows: [V(-0.9, 3.7, -0.3), V(0.9, 3.7, -0.3)],
-        aim: c.clone().add(V(0, 0, -0.85)),
+        // The drumheads face sideways; aim near the rim of the right head, not at the shell.
+        aim: c.clone().add(V(0.38, 0.5, 0)),
         src: [c.clone().add(V(0.38, 0, 0)), V(1, 0, 0)],
       };
     }
@@ -2056,7 +2057,7 @@
     const g = rig(k);
     if (g) {
       if (k === "clarinet") g.holes.forEach((p) => hot(p.clone().add(V(0, 0, -0.08)), 0.1));
-      if (k === "marchBass") plume(g.src[0].clone().setX(-g.src[0].x), V(-1, 0, 0), 0.6, 0.6);
+      if (k === "marchBass") plume(g.src[0].clone().setX(2 * g.c.x - g.src[0].x), V(-1, 0, 0), 0.6, 0.6);
       plume(g.src[0], g.src[1].clone().normalize(), /trumpet|trombone|marchBari|Bass/.test(k) ? 1.0 : 0.6, /Bass/.test(k) ? 0.6 : /marchBari|trombone/.test(k) ? 0.42 : 0.3);
       return;
     }

@@ -7,6 +7,8 @@ const RT_DEFAULTS = {
   "planner.workflowVisible": true, // workflow shortcuts can be collapsed independently of docks
   "planner.selectionMode": "cursor", // cursor, hand, box, or freehand
   "planner.customInstruments": [], // reusable personal custom instrument presets
+  "mic.hideDiscontinued": false, // hide mics known to be discontinued
+  "mic.hiddenColumns": [], // optional Mic database columns hidden by the user
   "mic.ranking": { groups: {}, categories: {} }, // personal preferences; not team inventory
   "onboarding.welcomeDone": false, // the new-user welcome (js/onboarding.js) was answered or closed
   "ui.mode": "simple", // interface mode (js/ui-mode.js): "simple" hides controls marked data-advanced; "advanced" shows all

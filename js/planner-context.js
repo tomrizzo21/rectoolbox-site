@@ -4,7 +4,7 @@
   menu.className = 'plannerContext'; menu.hidden = true; menu.setAttribute('role','menu');
   document.body.appendChild(menu);
   const sub = document.createElement('div'); sub.className='plannerContext plannerSubmenu'; sub.hidden=true; sub.setAttribute('role','menu'); document.body.appendChild(sub);
-  let right = null, tape = null, tapeStart = null, subOwner = null;
+  let right = null, tape = null, tapeStart = null, tapePointer = null, subOwner = null;
   function closeSub() { sub.hidden=true; if(subOwner) subOwner.setAttribute('aria-expanded','false'); subOwner=null; }
   function close() { closeSub(); menu.hidden = true; }
   function item(label, action, checked, parent=menu, radio=false) {
@@ -41,8 +41,8 @@
     apply.onclick=() => { if (!st.mics.includes(m)) return done(); const next=select.value; if (next!==m.model && avail(next)-used(next)<=0) { status('That microphone is no longer available.'); return; } m.model=next; m.pat=MODELS[next].pat==='xy'?'cardioid':MODELS[next].pat; done(); draw(true); };
     label.appendChild(select); box.append(title,label,document.createElement('br'),apply,cancel); overlay.appendChild(box); document.body.appendChild(overlay); select.focus();
   }
-  function beginTape() { status('Drag between two floor points to measure; Esc cancels.'); tape = true; tapeStart = null; close(); }
-  function clearTape() { tape = false; tapeStart = null; document.getElementById('measureOverlay')?.remove(); window.setPlannerMeasurement3d?.(null,null); }
+  function beginTape() { status('Drag between two floor points to measure; Esc cancels.'); tape = true; tapeStart = null; tapePointer = null; close(); }
+  function clearTape() { tape = false; tapeStart = null; tapePointer = null; document.getElementById('measureOverlay')?.remove(); window.setPlannerMeasurement3d?.(null,null); }
   function paintTape(a,b) {
     let layer = document.getElementById('measureOverlay'); if (!layer) { layer = el('g',{id:'measureOverlay','pointer-events':'none'},$('world')); }
     layer.innerHTML = ''; const x1=X(a.v),y1=Y(a.u),x2=X(b.v),y2=Y(b.u), length=Math.hypot(a.v-b.v,a.u-b.u);
@@ -56,10 +56,10 @@
   const tapePoint = e => { const p=svgPt(e); return {v:V(p.x),u:U(p.y)}; };
   [svg,$('c3')].forEach(surface => {
     const point = e => surface === svg ? tapePoint(e) : window.planner3dFloorPoint?.(e.clientX,e.clientY);
-    surface.addEventListener('pointerdown', e => { if (!tape || e.button!==0) return; e.preventDefault(); e.stopImmediatePropagation(); tapeStart=point(e); if(!tapeStart) { status('Point the camera toward the floor to measure.'); return; } surface.setPointerCapture(e.pointerId); paintTape(tapeStart,tapeStart); }, true);
-    surface.addEventListener('pointermove', e => { if (!tape || !tapeStart) return; e.stopImmediatePropagation(); const end=point(e); if(end) paintTape(tapeStart,end); }, true);
-    surface.addEventListener('pointerup', e => { if (!tape || !tapeStart) return; e.stopImmediatePropagation(); const end=point(e); if(!end) { clearTape(); status('Measurement cancelled: no floor at that point.'); return; } const length=paintTape(tapeStart,end); tape=false; tapeStart=null; status('Measured '+length.toFixed(1)+' ft. Right-click the canvas to clear the measurement.'); }, true);
-    surface.addEventListener('pointercancel', () => { if(tape) { clearTape(); status('Measurement cancelled.'); } }, true);
+    surface.addEventListener('pointerdown', e => { if (!tape || tapePointer!==null || e.button!==0) return; e.preventDefault(); e.stopImmediatePropagation(); tapeStart=point(e); if(!tapeStart) { status('Point the camera toward the floor to measure.'); return; } tapePointer=e.pointerId; surface.setPointerCapture(e.pointerId); paintTape(tapeStart,tapeStart); }, true);
+    surface.addEventListener('pointermove', e => { if (!tape || !tapeStart || e.pointerId!==tapePointer) return; e.stopImmediatePropagation(); const end=point(e); if(end) paintTape(tapeStart,end); }, true);
+    surface.addEventListener('pointerup', e => { if (!tape || !tapeStart || e.pointerId!==tapePointer) return; e.stopImmediatePropagation(); const end=point(e); if(!end) { clearTape(); status('Measurement cancelled: no floor at that point.'); return; } const length=paintTape(tapeStart,end); tape=false; tapeStart=null; tapePointer=null; status('Measured '+length.toFixed(1)+' ft. Right-click the canvas to clear the measurement.'); }, true);
+    surface.addEventListener('pointercancel', e => { if(tape && e.pointerId===tapePointer) { clearTape(); status('Measurement cancelled.'); } }, true);
   });
   function show(e, target) {
     closeSub();

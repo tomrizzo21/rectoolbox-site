@@ -337,16 +337,21 @@ const files = (() => {
     },
   };
 
+  let fileReturnFocus = null;
   function open(heading) {
+    if (box().hidden) fileReturnFocus = document.activeElement;
     closeMenus();
     account.close(); // one dialog at a time
     $("fileHead").textContent = heading;
     $("fileAsk").hidden = true;
     say("");
     box().hidden = false;
+    box().querySelector('[data-fileclose]').focus();
   }
   function close() {
     box().hidden = true;
+    if (fileReturnFocus?.isConnected) fileReturnFocus.focus();
+    fileReturnFocus = null;
   }
 
   function init() {

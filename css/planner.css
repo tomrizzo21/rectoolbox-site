@@ -143,6 +143,9 @@ details.msel > summary {
   padding: 2px 5px;
   white-space: nowrap;
 }
+.dbPriceCell { white-space: normal !important; min-width: 118px; }
+.dbPriceMain, .dbPriceSub { display: block; }
+.dbPriceSub { color: var(--mute); font-size: 11px; margin-top: 2px; }
 .dbg input,
 .dbg select {
   max-width: 110px;
@@ -1526,11 +1529,24 @@ kbd {
 }
 @media (max-width: 600px) {
   .optBody {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 40%) minmax(0, 1fr);
   }
   .optTree {
     border-right: none;
     padding-right: 0;
+    overflow-y: auto;
+  }
+  .optRow { flex-wrap: wrap; }
+  .optRow select { max-width: 100%; }
+  /* Keep dialog actions easy to tap without enlarging the footprint grid cells. */
+  .modalBg button:not(.footprintGrid button), #micModal button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .modalBg select, .modalBg input:not([type=checkbox]):not([type=radio]):not([type=file]) {
+    min-height: 44px;
+    max-width: 100%;
   }
 }
 
@@ -2461,3 +2477,105 @@ html.ui-simple [data-advanced] {
 .uiMode + .cmdOpen {
   margin-left: 8px;
 }
+
+:root[data-theme="studio"] {
+ color-scheme:dark; --bg:#090f1c; --card:#111b29; --ink:#eef4fc; --mute:#a1afc4; --rule:#344357; --field:#101b2b; --line2:#63768d; --mic:#80bbff; --ok:#60dd96; --warn:#f1bd4b; --red:#ed7878; --chrome-bg:#0c1422; --chrome-ink:#eef4fc; --chrome-mute:#abbad0; --chrome-hover:#213149; --chrome-rule:#324057; --chrome-accent:#82beff;
+}
+#micStudio {color-scheme:dark;background:linear-gradient(128deg,#111c2c,#080e19 65%);color:#eef4fc;border:1px solid #38485f;border-radius:14px;width:min(96vw,1700px);max-width:96vw;height:92vh;padding:clamp(12px,2vw,30px);overflow:auto}
+#micStudio::backdrop{background:#020710cc}
+#micStudio header,.studio-controls,#studioCards,.studioMic{display:flex;align-items:center;gap:12px}
+#micStudio header{justify-content:space-between}
+.studio-controls{flex-wrap:wrap}.studio-controls input[type=search]{flex:1;min-width:180px}
+#micStudio :is(button,input){color:#eef4fc;background:#172334;border:1px solid #405168;border-radius:6px;padding:6px}
+#micStudio #studioFlash{font-size:11px;padding:3px 7px}
+#studioSource,#studioLegend{font-size:.85em;color:#b6c4d8}
+#micStudio section,#studioCards>div,#studioTable{background:linear-gradient(115deg,#15202e,#0e1622);border:1px solid #344357;border-radius:10px}
+#micStudio section{padding:15px}#studioMeter{display:flex;height:18px;margin:9px 0;position:relative}#studioMeter:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 14px,#101925 14px 18px)}
+.meter0{background:#48ed5c}.meter1{background:#ffd339}.meter2{background:#f46969}
+#studioCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(85px,1fr));margin:14px 0;gap:8px}
+#studioCards>div{display:grid;text-align:center;padding:10px;gap:4px;color:#cbd6e8}
+#studioCards b{color:#8dc1ff;font-size:21px}#studioCards strong{color:white;font-size:18px}#studioCards progress{width:100%;height:4px;accent-color:#83baff}
+@keyframes studioPulse{0%,100%{box-shadow:none}7%{box-shadow:0 0 10px 2px #78b7ff,inset 0 0 0 2px #9ecbff}}
+.studioPulse{animation:studioPulse 3s ease-out}
+#studioTable{overflow:auto;max-height:56vh}#studioTable table{border-collapse:collapse;width:100%;color:#dce6f5}#studioTable th{position:sticky;top:0;background:#172231}
+#studioTable :is(td,th){text-align:center;border-bottom:1px solid #2d394b;padding:9px 6px}#studioTable .studioMic{text-align:left;min-width:160px}
+.studioMic img,.studioMic>span{width:44px;height:50px;object-fit:contain;background:#1c2836;border-radius:6px;text-align:center}.studioMic strong{color:white}
+#studioTable small{display:block;color:#64de96}#studioTable small.estimate{color:#acbfb4}
+#studioTable .has,#studioTable .missing{display:inline-block;padding:4px 9px;border-radius:5px}.has{background:#164533;color:#71e8a7}.missing{background:#253041;color:#9dabc0}
+
+/* Family rows stay aligned with the table while children remain visually nested. */
+.mic-family-row > td { background: var(--field); border-top: 1px solid var(--rule); }
+.mic-family-row button { font-weight: 600; text-align: left; }
+#dbBody .mic-family-child > td:nth-child(2),
+#studioTable .mic-family-child > td:first-child { padding-left: 1.8rem; }
+#dbBody .mic-family-child > td:nth-child(2)::before,
+#studioTable .mic-family-child .studioMic::before { content: '└'; color: var(--mute); margin-right: .45rem; }
+
+/* Mic database column chooser */
+.dbColumns { position: relative; }
+.dbColumns > summary { cursor: pointer; }
+.dbColumnsMenu { position: absolute; z-index: 20; right: 0; min-width: 190px; max-height: 60vh; overflow: auto; padding: 8px; background: var(--card); border: 1px solid var(--line2); box-shadow: 0 3px 10px #0003; }
+.dbColumnsMenu fieldset { border: 0; margin: 0; padding: 0; }
+.dbColumnsMenu label { display: block; white-space: nowrap; }
+.dbSort { font: inherit; font-weight: inherit; white-space: nowrap; }
+
+/* Evidence details stay readable on both desktop and narrow screens. */
+#micStudio .studio-evidence{box-sizing:border-box;width:min(760px,94vw);max-width:94vw;max-height:88vh;padding:0;overflow:auto;color:#eef4fc;background:#101b2a;border:1px solid #52647c;border-radius:12px}
+#micStudio .studio-evidence::backdrop{background:#020710d9}
+#micStudio .studio-evidence>header{position:sticky;top:0;z-index:1;align-items:flex-start;padding:16px;background:#172334;border-bottom:1px solid #405168}
+.studio-evidence h3{margin:0;overflow-wrap:anywhere}.studio-evidence-content{display:grid;gap:12px;padding:16px}
+.studio-evidence-section{min-width:0;padding:14px;background:#182638;border:1px solid #34485f;border-radius:8px;overflow-wrap:anywhere}
+.studio-evidence-section h4{margin:0 0 8px;color:#bcd8fa}.studio-evidence-section p{margin:6px 0;white-space:pre-wrap}
+.studio-evidence-section a{display:block;margin:6px 0;color:#a5d1ff;overflow-wrap:anywhere}
+.studio-evidence-section img{display:block;max-width:100%;max-height:320px;object-fit:contain;background:#e8edf3;border-radius:6px}
+.studio-evidence-gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px}.studio-evidence-gallery h4{grid-column:1/-1}
+.studio-evidence-card{min-width:0;padding:10px;background:#101b2a;border-radius:6px}.studio-evidence-card img{width:100%;height:180px}
+.studio-evidence-chart{max-width:100%;overflow:auto}.studio-evidence-chart svg{max-width:100%;height:auto}
+@media(max-width:600px){#micStudio .studio-evidence{width:96vw;max-width:96vw;max-height:90vh}.studio-evidence-content{padding:10px}.studio-evidence-section{padding:10px}}
+
+/* Keep dashboard controls and evidence usable in a narrow viewport. */
+@media(max-width:600px){
+ #micStudio{box-sizing:border-box;width:96vw;max-width:96vw;height:96dvh;max-height:96dvh;padding:12px}
+ #micStudio>header{gap:8px} #micStudio>header h2{font-size:1.15rem;min-width:0}
+ .studio-controls{align-items:flex-start;gap:8px} .studio-controls input[type=search]{flex-basis:100%;min-width:0;width:100%}
+ #studioTable{max-height:55dvh;overscroll-behavior:contain} #studioTable table{min-width:950px}
+ #studioTable .has,#studioTable .missing{min-width:44px;min-height:44px}
+ #micStudio .studio-evidence{max-height:90dvh} #micStudio .studio-evidence>header{gap:8px;padding:10px}
+}
+
+/* Compact microphone catalog controls keep the list in view. */
+.micDbControls { display: flex; flex-direction: column; gap: 8px; flex: none; margin-bottom: 8px; }
+.micDbSearchRow, .micDbFilterRow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.micDbSearchRow > #dbQ { flex: 1 1 240px; min-width: 120px; }
+.micDbFilterRow > label { white-space: nowrap; }
+.dbTagSelector, .dbSelectedTags { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+.dbTagInputWrap { position: relative; }
+#dbTagSearch { width: 160px; }
+.dbTagOptions { position: absolute; z-index: 30; top: 100%; left: 0; min-width: 220px; max-height: 220px; overflow: auto; background: var(--card); border: 1px solid var(--line2); box-shadow: 0 3px 10px #0004; }
+.dbTagOptions button { display: flex; justify-content: space-between; gap: 12px; width: 100%; text-align: left; border: 0; border-radius: 0; }
+.dbTagEmpty { padding: 8px; }
+@media (max-width: 600px) { .micDbSearchRow > #dbQ { flex-basis: 100%; } .micDbFilterRow { gap: 6px 10px; } .micDbPane > .micDbGrid { min-height: 130px; } }
+
+.micDbStatus { flex: none; display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 14px; padding: 5px 8px; border-top: 1px solid var(--line2); color: var(--muted, #a7b1c2); font-size: 0.85em; max-height: 5em; overflow: auto; }
+#dbStatusCount { white-space: nowrap; font-weight: 600; }
+#dbStatusFilters { overflow-wrap: anywhere; }
+
+/* Expanded microphone photo and the same interactive 3D viewer. */
+.micViewFull { position: fixed; inset: 0; z-index: 150; display: flex; flex-direction: column; background: var(--card); color: var(--ink); padding: 12px; }
+.micViewFull[hidden] { display: none; }
+.micViewFullHead { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.micViewFullHead h2 { font-size: 1.1rem; margin: 0; }
+#micViewFullBody { flex: 1; min-height: 0; padding-top: 8px; }
+#micViewFullBody .mmPic { height: 100%; }
+#micViewFullBody .mm3d { width: 100%; height: 100%; display: flex; flex-direction: column; }
+#micViewFullBody .mm3d canvas { flex: 1; min-height: 0; height: auto; }
+#micViewFullBody .mm3dMsg, #micViewFullBody .mm3dTools { flex: none; }
+
+.dbThumb { width: 42px; height: 48px; padding: 2px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.dbThumb img, .dbThumb svg { max-width: 100%; max-height: 100%; width: auto; height: auto; }
+.dbModelLink { border: 0; background: none; color: inherit; padding: 0; font-weight: bold; text-align: left; cursor: pointer; }
+.dbModelLink:hover { text-decoration: underline; }
+.dbTagCell { white-space: normal; min-width: 120px; }
+.dbPhantom { text-align: center; font-size: 0.8em; font-weight: bold; }
+.micGalleryTools { display:flex; justify-content:center; align-items:center; gap:8px; padding-top:6px; flex:none; }
+#micViewFullBody .mmPic img, #micViewFullBody .mmPic svg { transform-origin: center; }

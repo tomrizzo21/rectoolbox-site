@@ -7,7 +7,7 @@ const standClass = (h) => (h <= 4 ? "Short / kick stand" : h <= 7 ? "Boom stand"
 function inputRows() {
   const rows = [];
   for (const m of st.mics) (res.track[m.id] || []).forEach((t, i) => rows.push({ t, m, i }));
-  return rows.sort((a, b) => (a.t || 99) - (b.t || 99));
+  return rows.sort((a, b) => (a.t ?? Infinity) - (b.t ?? Infinity));
 }
 /* Suggested DAW track name: the source without "part", plus L/R for a stereo mic. The planner's rule is
    DAW track = interface input number, so tracks line up with inputs when recording. */
@@ -113,7 +113,7 @@ function renderStagePlot() {
     const r = res.mic[m.id],
       stereo = MODELS[m.model].ch ? (i ? " (R)" : " (L)") : "";
     const slot = inputSlot(t);
-    rows += `<tr><td>${t ?? "–"}</td><td><b>${slotTxt(t)}</b>${slot ? `<br><span class="m">${esc(slot.name)}${MODELS[m.model].pre === "D8" ? ", pad on" : ""}</span>` : ""}</td><td>${t ?? "–"}<br><span class="m">${esc(dawTrackName(m, i))}</span></td><td>${esc(sourceName(m))}</td><td>${esc(m.model)}${stereo}</td><td>${esc(m.pat)}</td><td>${esc(standClass(m.h))}, ${m.h} ft</td><td>${r.t === "desk" ? "Desk" : esc(st.boxes[r.t].name)}</td><td>${cabTxt(r.cabs[i])}</td></tr>`;
+    rows += `<tr><td>${t ?? "–"}</td><td><b>${slotTxt(t)}</b>${slot ? `<br><span class="m">${esc(slot.name)}${MODELS[m.model].pre === "D8" ? ", pad on" : ""}</span>` : ""}</td><td>${t ?? "–"}<br><span class="m">${slot?.host ? esc(slot.host) + (slot.port ? ' / ' + esc(slot.port) : '') + (slot.dawLabel ? ' · ' + esc(slot.dawLabel) : '') + '<br>' : ''}${esc(dawTrackName(m, i))}</span></td><td>${esc(sourceName(m))}</td><td>${esc(m.model)}${stereo}</td><td>${esc(m.pat)}</td><td>${esc(standClass(m.h))}, ${m.h} ft</td><td>${r.t === "desk" ? "Desk" : esc(st.boxes[r.t].name)}</td><td>${cabTxt(r.cabs[i])}</td></tr>`;
   }
   const warnings=stagePlotWarnings();
   sheet.innerHTML = `<header><h2>${esc(title)}</h2><span class="m">${esc(when)}${when ? " · " : ""}${st.mics.length} mics · ${inputRows().length} inputs · ${st.groups.reduce((a, G) => a + groupPlayerCount(G), 0)} players</span></header>
@@ -121,19 +121,24 @@ function renderStagePlot() {
    ${plotSVG()}
    <p class="m">Circles are mics, numbered by input channel. Same orientation as the Setup planner's 2D view.</p>
    <h3>Input list</h3>
-   <p class="m">Interface : input tells you where to plug in using your configured interface rig. DAW track = input number, with a suggested track name.</p>
+   <p class="m">Interface : input tells you where to plug in. The DAW column shows the receiving input and its suggested track name.</p>
    <table class="spTable"><thead><tr><th>Input</th><th>Interface : input</th><th>DAW track</th><th>Source</th><th>Mic</th><th>Pattern</th><th>Stand</th><th>Runs to</th><th>XLR</th></tr></thead><tbody>${rows}</tbody></table>
    <h3>Gear pull list</h3>${pullList()}`;
 }
 
 /* CSV of the input list, downloaded (works from disk, unlike the clipboard). */
 function downloadInputCSV() {
-  const q = (v) => `"${String(v).replace(/"/g, '""')}"`,
-    lines = [["Input", "Interface", "Interface input", "Interface model", "DAW track", "DAW track name", "Source", "Mic", "Pattern", "Stand", "Height ft", "Runs to", "XLR"].map(q).join(",")];
+  const q = (v) => {
+      let text = String(v);
+      // Spreadsheet applications can interpret quoted CSV cells as formulas.
+      if (typeof v === "string" && /^[\s]*[=+\-@]/.test(text)) text = "'" + text;
+      return `"${text.replace(/"/g, '""')}"`;
+    },
+    lines = [["Input", "Interface", "Interface input", "Interface model", "DAW track", "DAW track name", "Source", "Mic", "Pattern", "Stand", "Height ft", "Runs to", "XLR", "Receiver", "Receiver port", "DAW input label", "Source digital output"].map(q).join(",")];
   for (const { t, m, i } of inputRows()) {
     const r = res.mic[m.id];
     lines.push(
-      [t ?? "", inputSlot(t)?.iface ?? "", inputSlot(t)?.input ?? "", inputSlot(t)?.name ?? "", t ?? "", dawTrackName(m, i), sourceName(m), m.model, m.pat, standClass(m.h), m.h, r.t === "desk" ? "Desk" : st.boxes[r.t].name, cabTxt(r.cabs[i])]
+      [t ?? "", inputSlot(t)?.iface ?? "", inputSlot(t)?.input ?? "", inputSlot(t)?.name ?? "", t ?? "", dawTrackName(m, i), sourceName(m), m.model, m.pat, standClass(m.h), m.h, r.t === "desk" ? "Desk" : st.boxes[r.t].name, cabTxt(r.cabs[i]), inputSlot(t)?.host ?? "", inputSlot(t)?.port ?? "", inputSlot(t)?.dawLabel ?? "", inputSlot(t)?.output ?? ""]
         .map(q)
         .join(","),
     );

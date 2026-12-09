@@ -132,7 +132,7 @@
   }
   function renderWave() {
     const host=$('procWaveGraph'), kind=type.value;
-    if (!['compressor','gate','expander','limiter','saturation','delay','reverb','transient','preamp','chorus','flanger','phaser'].includes(kind)) { host.hidden=true; host.innerHTML=''; return; }
+    if (!['compressor','gate','expander','limiter','saturation','delay','reverb','transient','preamp','chorus','flanger','phaser','tape'].includes(kind)) { host.hidden=true; host.innerHTML=''; return; }
     host.hidden=false;
     const val=(id,fallback=0)=>Number($('proc_'+id)?.value ?? fallback), db=x=>Math.pow(10,x/20);
     const count=600, width=600, height=174, center=[43,128], paths=['',''];
@@ -157,6 +157,7 @@
       if(kind==='compressor') wet*=db(val('makeup'));
       if(kind==='limiter') wet=Math.max(-db(val('ceiling',-1)),Math.min(db(val('ceiling',-1)),wet));
       if(kind==='saturation') { const drive=1+val('drive')*.09; wet=Math.tanh(raw*drive)*db(val('output')); }
+      if(kind==='tape') { const drive=1+val('drive')*.04; wet=(drive===1 ? raw : Math.tanh(raw*drive)/Math.tanh(drive))*db(val('output')); }
       if(kind==='delay') { const d=Math.max(1,Math.round(val('time',375)/1000/dt)); wet=i>=d ? history[i-d]+(echoes[i-d]||0)*val('feedback')/100 : 0; echoes.push(wet); }
       if(kind==='reverb') { wet=0; const pre=val('predelay')/1000, decay=Math.max(.1,val('decay',1)), size=val('size',50)/100; for(let j=1;j<=12;j++) { const seconds=pre+j*(.025+.045*size), n=i-Math.round(seconds/dt); if(n>=0) wet+=history[n]*Math.exp(-6.9*seconds/decay)*.18; } }
       if(kind==='transient') { const t=i/count, age=t>=.55 && t<.83 ? (t-.55)*2 : t>=.12 && t<.42 ? (t-.12)*2 : Infinity; const attackWeight=Math.exp(-age/.025), sustainWeight=age===Infinity ? 0 : 1-attackWeight; wet=raw*db(val('attack')*attackWeight+val('sustain')*sustainWeight+val('output')); }
@@ -166,7 +167,7 @@
       const mix=val('mix',100)/100, out=raw*(1-mix)+wet*mix;
       [raw,out].forEach((v,j)=>{const y=center[j]-Math.max(-1,Math.min(1,v))*34; paths[j]+=(i?'L':'M')+(i*width/(count-1)).toFixed(1)+','+y.toFixed(1);});
     }
-    host.innerHTML=`<strong>Before / after waveform</strong><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Illustrative before and after waveform for ${current.name}"><line x1="0" x2="600" y1="43" y2="43" stroke="var(--rule)"/><line x1="0" x2="600" y1="128" y2="128" stroke="var(--rule)"/><path class="procWaveBefore" d="${paths[0]}" fill="none" stroke="var(--mute)"/><path class="procWaveAfter" d="${paths[1]}" fill="none" stroke="var(--mic)"/><text x="4" y="12" fill="var(--ink)" font-size="11">Before</text><text x="4" y="97" fill="var(--ink)" font-size="11">After</text></svg><div class="m">Synthetic example on a shared scale; responds to modeled controls. This is an approximation, not your recording or an exact plugin simulation${kind==='compressor' ? '; knee is not modeled' : kind==='limiter' ? '; not a true-peak measurement' : kind==='saturation' ? '; tone is not modeled' : kind==='delay' ? '; high cut is not modeled' : kind==='reverb' ? '; damping and low cut are not modeled' : kind==='preamp' ? '; high-pass filter and hardware clipping are not modeled' : kind==='transient' ? '; attack and sustain are approximated on known example hits' : ['chorus','flanger','phaser'].includes(kind) ? '; modulation is a simplified mono example' : ''}. The plot limits displayed amplitude to ±1. No audio is processed.</div>`;
+    host.innerHTML=`<strong>Before / after waveform</strong><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Illustrative before and after waveform for ${current.name}"><line x1="0" x2="600" y1="43" y2="43" stroke="var(--rule)"/><line x1="0" x2="600" y1="128" y2="128" stroke="var(--rule)"/><path class="procWaveBefore" d="${paths[0]}" fill="none" stroke="var(--mute)"/><path class="procWaveAfter" d="${paths[1]}" fill="none" stroke="var(--mic)"/><text x="4" y="12" fill="var(--ink)" font-size="11">Before</text><text x="4" y="97" fill="var(--ink)" font-size="11">After</text></svg><div class="m">Synthetic example on a shared scale; responds to modeled controls. This is an approximation, not your recording or an exact plugin simulation${kind==='compressor' ? '; knee is not modeled' : kind==='limiter' ? '; not a true-peak measurement' : kind==='saturation' ? '; tone is not modeled' : kind==='delay' ? '; high cut is not modeled' : kind==='reverb' ? '; damping and low cut are not modeled' : kind==='preamp' ? '; high-pass filter and hardware clipping are not modeled' : kind==='transient' ? '; attack and sustain are approximated on known example hits' : kind==='tape' ? '; only a simple drive curve, output and mix are modeled; tape speed and wow/flutter are not' : ['chorus','flanger','phaser'].includes(kind) ? '; modulation is a simplified mono example' : ''}. The plot limits displayed amplitude to ±1. No audio is processed.</div>`;
   }
   function renderGraph(){
     renderWave();

@@ -1544,7 +1544,7 @@ function solve(o) {
   }
   // tracks
   // Mics that want the D8's preamps go there first; everything else fills the other units in patch order.
-  const live = rigInputs().filter((x) => !x.dead);
+  const live = rigInputs().filter((x) => !x.dead && !x.disabled && x.mic !== false);
   let d8 = live.filter((x) => x.id === "d8").map((x) => x.t),
     ada = live.filter((x) => x.id !== "d8").map((x) => x.t);
   const order = st.mics
@@ -1584,7 +1584,7 @@ const where = (p) => {
 function inputSlot(t) {
   if (!t) return null;
   const x = rigInputs().find((r) => r.t === t);
-  return x ? { iface: x.idx, name: x.label, input: x.input, short: x.short } : null;
+  return x ? { iface: x.idx, name: x.label, input: x.input, short: x.short, ...(st.interfaceMapping ? { host: x.host, output: x.output, port: x.port, dawLabel: x.dawLabel } : {}) } : null;
 }
 const pre = (t) => {
   if (!t) return "none";
@@ -3849,17 +3849,18 @@ function renderChan() {
   const rows = [];
   for (const m of st.mics) res.track[m.id].forEach((t, i) => rows.push([t, m, i]));
   rigInputs()
-    .filter((x) => x.dead)
+    .filter((x) => x.dead || x.disabled)
     .forEach((x) => rows.push([x.t, null, x]));
-  rows.sort((a, b) => (a[0] || 99) - (b[0] || 99));
+  rows.sort((a, b) => (a[0] ?? Infinity) - (b[0] ?? Infinity));
   for (const [t, m, i] of rows) {
     if (!m) {
-      h += `<tr><td>${t}</td><td>${esc(i.short)} ch${i.input}</td><td colspan="4" class="m">Blank: ${esc(i.label)} channel ${i.input} is dead</td></tr>`;
+      h += `<tr><td>${t}</td><td>${esc(i.short)} ch${i.input}</td><td colspan="4" class="m">Blank: ${esc(i.label)} channel ${i.input} is ${i.dead ? 'dead' : 'disabled'}</td></tr>`;
       continue;
     }
     const r = res.mic[m.id],
       G = m.g && gOf(m.g);
-    h += `<tr><td>${t ?? "–"}</td><td>${pre(t)}${MODELS[m.model].pre === "D8" ? ", pad on" : ""}</td><td>${esc(m.model)}${MODELS[m.model].ch ? (i ? " (R)" : " (L)") : ""}<br><span class="m">${m.pat}${m.model === "AKG C414 XLII" ? ", pad −18" : m.model === "AKG C414B-ULS" ? ", pad −10" : ""}</span></td>
+    const slot = inputSlot(t);
+    h += `<tr><td>${t ?? "–"}${slot?.host ? `<br><span class="m">${esc(slot.host)}${slot.port ? ' / ' + esc(slot.port) : ''}${slot.dawLabel ? ' · ' + esc(slot.dawLabel) : ''}</span>` : ''}</td><td>${esc(pre(t))}${MODELS[m.model].pre === "D8" ? ", pad on" : ""}</td><td>${esc(m.model)}${MODELS[m.model].ch ? (i ? " (R)" : " (L)") : ""}<br><span class="m">${m.pat}${m.model === "AKG C414 XLII" ? ", pad −18" : m.model === "AKG C414B-ULS" ? ", pad −10" : ""}</span></td>
   <td>${
     G
       ? members(G.k)
@@ -4921,6 +4922,8 @@ let mmPat = null,
 // photo order: one you added in the planner, then mic-photos/<Brand Model>.jpg next to the HTML file, then the sheet's web link, then a drawing
 const PHOTO_NAMES = { "Shure Beta 52A": "Shure Beta 52a", "Shure Beta 58A": "Shure Beta 58a" };
 const photoName = (k) => PHOTO_NAMES[k] || k.replace(" (XY stereo)", "");
+// Bundled thumbnails; missing files use the mic silhouette without a failed request.
+const DB_PHOTO_NAMES = new Set(["AKG C1000S", "AKG C214", "AKG C414 XLII", "AKG C414 XLS", "AKG C414B-ULS", "AKG C451 B", "AKG C519 M", "AKG D112 MkII", "AKG D5", "AKG P170", "Audio Technica AE6100", "Audio Technica AT2020", "Audio Technica AT2035", "Audio Technica AT4040", "Audio Technica AT4041", "Audio Technica AT4050", "Audio Technica AT4053b", "Audio Technica ATM25", "Audio Technica ATM350a", "Audio Technica ATM650", "Audix ADX51", "Audix D2", "Audix D4", "Audix D6", "Audix M1250B", "Audix OM2", "Audix i5", "Behringer B-1", "Behringer B-2 Pro", "Behringer C2", "Behringer CM1200", "Behringer KM1200", "Behringer TM1200", "Behringer XM8500", "Beyerdynamic M 160", "Beyerdynamic M 201 TG", "Beyerdynamic M 88 TG", "Beyerdynamic TG D58", "Beyerdynamic TG I51", "Electro-Voice ND46", "Electro-Voice RE20", "Electro-Voice RE320", "Heil PR 40", "Lewitt LCT 040 Match", "Lewitt LCT 440 Pure", "MXL 990", "MXL 991", "MXL V67G", "Neumann KM 184", "Neumann KMS 105", "Neumann TLM 102", "Neumann TLM 103", "Neumann U 47 fet", "Neumann U87", "Neumann U87 Ai", "Rode K2", "Rode M5", "Rode NT1", "Rode NT1-A", "Rode NT2-A", "Rode NT4", "Rode NT5", "Rode NT55", "Rode Procaster", "Royer R-10", "Royer R-121", "Samson C01", "Samson CO2", "Samson Q7", "Sennheiser MD 421-II", "Sennheiser MD 441-U", "Sennheiser MKH 40", "Sennheiser MKH 416", "Sennheiser e 908 B", "Sennheiser e609", "Sennheiser e614", "Sennheiser e835", "Sennheiser e902", "Sennheiser e904", "Sennheiser e906", "Sennheiser e935", "Sennheiser e945", "Shure Beta 181", "Shure Beta 52a", "Shure Beta 57A", "Shure Beta 58a", "Shure Beta 91A", "Shure Beta 98AMP", "Shure KSM137", "Shure KSM32", "Shure KSM44A", "Shure KSM9", "Shure PGA52", "Shure PGA56", "Shure PGA81", "Shure SM27", "Shure SM57", "Shure SM58", "Shure SM7B", "Shure SM81", "Sterling Audio ST44", "Telefunken M80", "Warm Audio WA-47jr", "Warm Audio WA-84", "Warm Audio WA-87 R2", "sE Electronics V Beat", "sE Electronics V7", "sE Electronics sE2200"]);
 function micImg(k, M) {
   if (inv().photos[k]) return `<img src="${inv().photos[k]}" alt="${k}">`;
   return `<img class="micPhoto" src="mic-photos/${encodeURIComponent(photoName(k))}.jpg" alt="${k}" referrerpolicy="no-referrer" data-web="${esc(M.img || "")}" data-mtype="${esc(M.type || "")}">`;
@@ -4969,8 +4972,8 @@ function polarSVG(pat) {
   const lobes = pat === "xy" ? [path(0.5, -45 * DEG), path(0.5, 45 * DEG)] : [path(PATS[pat] ?? 0.5, 0)];
   return `<svg viewBox="0 0 200 210" width="100%" style="max-width:240px" role="img" aria-label="${pat} polar pattern">${g}${lobes.map((d) => `<path d="${d}" fill="var(--mic)" fill-opacity=".18" stroke="var(--mic)" stroke-width="1.6"/>`).join("")}<text x="${c}" y="14" text-anchor="middle" font-size="10" fill="var(--mute)">front 0°</text><text x="${c}" y="207" text-anchor="middle" font-size="10" fill="var(--mute)">rear 180°</text></svg>`;
 }
-function frSVG(fr) {
-  if (!fr) return `<p class="m">No response data for this mic.</p>`;
+function frSVG(fr, published = true) {
+  if (!Array.isArray(fr) || fr.length < 2) return `<p class="m">No response data for this mic.</p>`;
   // ±15 dB, widened in 5 dB steps for strongly shaped mics (e.g. a scooped kick mic)
   const R = Math.max(15, Math.ceil(Math.max(...fr.map((p) => Math.abs(p[1]))) / 5) * 5),
     W = 300,
@@ -4982,9 +4985,10 @@ function frSVG(fr) {
     g += `<line x1="${x(f)}" y1="15" x2="${x(f)}" y2="${H - 20}" stroke="var(--rule)"/><text x="${x(f)}" y="${H - 6}" text-anchor="middle" font-size="9" fill="var(--mute)">${f >= 1000 ? f / 1000 + "k" : f}</text>`;
   for (const d of R > 15 ? [-R + 5, -10, 0, 10, R - 5].filter((v, i, a) => a.indexOf(v) === i) : [-10, 0, 10])
     g += `<line x1="30" x2="${W - 10}" y1="${y(d)}" y2="${y(d)}" stroke="var(--rule)" ${d ? "" : 'stroke-width="1.5"'}/><text x="26" y="${y(d) + 3}" text-anchor="end" font-size="9" fill="var(--mute)">${d > 0 ? "+" : ""}${d}</text>`;
-  const pts = [[20, fr[0][1]], ...fr, [20000, fr[fr.length - 1][1]]].filter((p, i, a) => i === 0 || p[0] > a[i - 1][0]);
+  // Do not extend the first or last measured value beyond the supplied chart's range.
+  const pts = fr, start = Math.max(20, pts[0][0]), end = Math.min(20000, pts[pts.length - 1][0]);
   let d = "";
-  for (let f = 20; f <= 20000; f *= 1.04) {
+  for (let f = start; f <= end; f = Math.min(end, f * 1.04)) {
     let i = pts.findIndex((p) => p[0] >= f);
     if (i <= 0) i = 1;
     const [f0, d0] = pts[i - 1],
@@ -4992,10 +4996,12 @@ function frSVG(fr) {
       t = (Math.log(f) - Math.log(f0)) / (Math.log(f1) - Math.log(f0) || 1),
       s_ = (1 - Math.cos(Math.PI * Math.max(0, Math.min(1, t)))) / 2;
     d += (d ? "L" : "M") + x(f).toFixed(1) + " " + y(d0 + (d1 - d0) * s_).toFixed(1);
+    if (f === end) break;
   }
-  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Approximate frequency response">${g}<path d="${d}" fill="none" stroke="${spPref().color === "muted" ? "var(--mute)" : spPref().color === "single" ? "var(--mic)" : "var(--red)"}" stroke-width="2"/></svg><p class="m" style="margin:2px 0 0">Approximate shape from the published curve, not a measurement.</p>`;
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Approximate frequency response">${g}<path d="${d}" fill="none" stroke="${spPref().color === "muted" ? "var(--mute)" : spPref().color === "single" ? "var(--mic)" : "var(--red)"}" stroke-width="2"/></svg><p class="m" style="margin:2px 0 0">${published ? "Approximate shape from the published curve" : "Illustrative response estimate"}, not a measurement. The curve is shown only over its supplied frequency range.</p>`;
 }
 function openMicInfo(k, row) {
+  closeMicViewFull();
   let M = MODELS[k];
   if (!M && row) M = modelFromDb(row);
   if (!M) return;
@@ -5010,11 +5016,20 @@ function openMicInfo(k, row) {
       const G = m.g && gOf(m.g);
       return G ? G.l : m.label || "free-standing";
     });
+  const dbRecord = row || dbFor(k);
+  const verifiedResearch = dbRecord?.descriptionData || null;
+  const researchSources = (verifiedResearch?.sources || []).filter(url => /^https?:\/\//i.test(url))
+    .map((url, index) => `<a href="${esc(url)}" target="_blank" rel="noopener">source ${index + 1}</a>`).join(" · ");
+  const researchSection = verifiedResearch
+    ? `<div class="mmSec">${verifiedResearch.description ? `<h4>Description</h4><p>${esc(verifiedResearch.description)}</p>` : ""}
+       ${verifiedResearch.applications?.length ? `<h4>Documented applications</h4><p>${verifiedResearch.applications.map(esc).join(" · ")}</p>` : ""}
+       ${researchSources ? `<p class="m">${researchSources}</p>` : ""}</div>`
+    : "";
   $("mmBox").innerHTML =
     `<div class="mmHead"><div class="f1"><div class="m">${esc(M.brand)}</div><h2 id="mmTitle">${esc(M.model)}</h2>
   <div class="mt4"><span class="badge" style="background:var(--field);color:var(--ink)">${M.type}</span> <span class="m">Owned ${esc(M.n)}${I.micAdd[k] ? ` · +${I.micAdd[k]} to buy` : ""} · in use ${u}${assigned.length ? " (" + esc(assigned.join(", ")) + ")" : ""}</span></div></div>
   ${M.url ? `<a href="${M.url}" target="_blank" rel="noopener">Product page ↗</a>` : ""}<button data-mmclose aria-label="Close">✕</button></div>
-  <div class="mmGrid"><div><div class="mmPic" id="mmPic">${micImg(k, M)}</div><div id="mm3dShared" class="m" hidden></div>${typeof micModel3D === "object" && micModel3D.has(k) ? '<div class="row"><button class="chip" id="mm3dBtn" aria-pressed="false">3D model</button></div>' : ""}
+  <div class="mmGrid"><div><div class="mmPic" id="mmPic" title="Double-click the image or model to expand">${micImg(k, M)}</div><button type="button" class="chip" id="mmExpand" aria-label="Expand microphone photo or 3D model">Expand view</button><div id="mm3dShared" class="m" hidden></div>${typeof micModel3D === "object" && micModel3D.has(k) ? '<div class="row"><button class="chip" id="mm3dBtn" aria-pressed="false">3D model</button></div>' : ""}
    <div class="row"><label class="m ptr"><input type="file" id="mmPhoto" accept="image/*" style="display:none"><span class="chip">${inv().photos[k] ? "Replace photo" : "Add a photo"}</span></label>${inv().photos[k] ? '<button class="chip" id="mmPhotoDel">Remove</button>' : ""}</div>
    <div class="mmSec"><h4><label for="mmNotes">Your notes</label></h4><textarea id="mmNotes" rows="2" class="mmNotes" placeholder="Notes about this mic (kept with your gear; team members see them)">${esc(inv().notes[k] || "")}</textarea><h4>Retail price reference</h4><p>${micRetailFullHTML(dbFor(k) || row)}</p><h4>Options and switches</h4><p>${M.opts || "None"}</p>${(() => {
      const r = dbFor(k) || row;
@@ -5025,18 +5040,19 @@ function openMicInfo(k, row) {
        head = r.vf ? `Specs (checked against the maker's specs, ${r.vf})` : "Specs (approx.)";
      return `<h4>${head}</h4><p class="m">Sensitivity ${f(r.s, " mV/Pa", "s")} · max SPL ${f(r.x, " dB", "x")}${r.xp ? ` (${f(r.xp, " dB", "xp")} with pad)` : ""} · self-noise ${f(r.n, " dBA", "n")} · ${r.pw} · in production: ${r.prod}</p>${
        r.aka ? `<p class="m">Also listed as: ${esc(r.aka.join(", "))}</p>` : ""
-     }${r.unv ? `<p class="warn">Specification / verification note: ${esc(r.unv)}</p>` : ""}${Object.keys(ap).length ? `<p class="m">≈ worked out from the maker's other figures (hover for how).</p>` : ""}${
+     }${Object.keys(ap).length ? `<p class="m">≈ worked out from the maker's other figures (hover for how).</p>` : ""}${
        r.src ? `<p class="m">Sources: ${r.src.map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener">${i + 1}</a>`).join(" · ")}</p>` : ""
      }`;
    })()}</div></div>
    <div class="mmSec"><h4>Polar pattern</h4><div>${pats.map((p) => `<button class="chip ${p === mmPat || pats.length === 1 ? "on" : ""}" data-mmpat="${p}">${p === "xy" ? "XY pair" : p}</button>`).join("")}</div>
     <div id="mmPolar">${polarSVG(pats.length === 1 ? pats[0] : mmPat)}</div><p class="m">${M.pattern || ""}</p></div>
-   <div class="mmSec"><h4>Frequency response</h4>${frSVG(M.fr || (dbFor(k) || row || {}).fr)}${(() => {
+   <div class="mmSec"><h4>Frequency response</h4>${frSVG((dbFor(k) || row || {}).fr || M.fr, !!(dbFor(k) || row || {}).fr)}${(() => {
      const r = dbFor(k) || row;
-     return r && r.fr && (r.user || !(MODELS[k] && MODELS[k].fr))
+     return r && r.fr
        ? `<p class="m">Approximate response from a published chart${r.frPat ? ` (${esc(r.frPat)})` : ""}, relative to 1 kHz. ${esc(r.frNote || '')} ${r.frSrc ? r.frSrc.map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener">source${r.frSrc.length > 1 ? " " + (i + 1) : ""}</a>`).join(" · ") : ""}</p>`
-       : "";
+       : M.fr ? `<p class="m">Illustrative response estimate; no manufacturer curve has been traced for this model.</p>` : "";
    })()}
+    ${researchSection}
     <h4>Good for</h4><p>${esc(M.best || "—")}</p>
     <h4>Avoid</h4><p>${esc((M.avoid || "—").replace(/\s*\([^)]*your note[^)]*\)/gi, ""))}</p>
     <h4>About it</h4><p>${esc(M.ai || "—")}</p></div></div>`;
@@ -5070,6 +5086,10 @@ function openMicInfo(k, row) {
       }
     };
   }
+  $("mmPic").addEventListener("dblclick", e => {
+    if (e.target.closest("img, svg, canvas")) { if ($("micViewFull").hidden) openMicViewFull(); else closeMicViewFull(); }
+  });
+  $("mmExpand").onclick = openMicViewFull;
   $("mmNotes").onchange = () => setItemNote(k, $("mmNotes").value);
   // Build the 3D view hidden in the background once the card has settled, so pressing "3D model" is instant
   if ($("mm3dBtn")) setTimeout(() => mmKey === k && !$("micModal").hidden && micModel3D.warmUp(k), 600);
@@ -5110,14 +5130,82 @@ function setItemNote(k, text) {
   else delete I.notes[k];
   save();
 }
+let micGallery = [], micGalleryIndex = 0, micGalleryScale = 1;
+function micGalleryRender() {
+  const item = micGallery[micGalleryIndex], pic = $("mmPic"), toggle = $("mm3dBtn");
+  const showingModel = !!pic.querySelector("canvas");
+  if (item.kind === "model") { if (!showingModel && toggle) toggle.click(); }
+  else {
+    if (showingModel && toggle) toggle.click();
+    pic.innerHTML = item.html;
+  }
+  micGalleryScale = 1;
+  micGalleryZoom(1);
+  $("micGalleryCount").textContent = `${micGalleryIndex + 1} / ${micGallery.length} · ${item.label}`;
+  $("micGalleryPrev").disabled = $("micGalleryNext").disabled = micGallery.length < 2;
+  $("micGalleryZoomOut").hidden = $("micGalleryZoomIn").hidden = $("micGalleryZoomReset").hidden = item.kind === "model";
+}
+function micGalleryZoom(factor) {
+  micGalleryScale = Math.max(0.25, Math.min(8, micGalleryScale * factor));
+  const img = $("micViewFullBody").querySelector("#mmPic img, #mmPic svg");
+  if (img) img.style.transform = `scale(${micGalleryScale})`;
+}
+function micGalleryMove(step) {
+  if (!micGallery.length) return;
+  micGalleryIndex = (micGalleryIndex + step + micGallery.length) % micGallery.length;
+  micGalleryRender();
+}
+$("micGalleryPrev").onclick = () => micGalleryMove(-1);
+$("micGalleryNext").onclick = () => micGalleryMove(1);
+$("micGalleryZoomOut").onclick = () => micGalleryZoom(1 / 1.25);
+$("micGalleryZoomIn").onclick = () => micGalleryZoom(1.25);
+$("micGalleryZoomReset").onclick = () => { micGalleryScale = 1; micGalleryZoom(1); };
+$("micViewFullBody").addEventListener("wheel", e => {
+  if (!$('mmPic')?.querySelector('canvas')) { e.preventDefault(); micGalleryZoom(e.deltaY < 0 ? 1.15 : 1 / 1.15); }
+}, { passive: false });
+let micViewPlaceholder = null;
+function openMicViewFull() {
+  const pic = $("mmPic"), dialog = $("micViewFull");
+  if (!pic || !dialog.hidden) return;
+  const model = MODELS[mmKey] || modelFromDb(dbFor(mmKey));
+  const custom = inv().photos[mmKey];
+  const standard = `<img class="micPhoto" src="mic-photos/${encodeURIComponent(photoName(mmKey))}.jpg" alt="${esc(mmKey)}" referrerpolicy="no-referrer" data-web="${esc(model.img || "")}" data-mtype="${esc(model.type || "")}">`;
+  micGallery = custom ? [{kind:"photo", label:"Your photo", html:micImg(mmKey, model)}, {kind:"photo", label:"Catalog photo", html:standard}] : [{kind:"photo", label:"Photo", html:standard}];
+  if (typeof micModel3D === "object" && micModel3D.has(mmKey)) micGallery.push({kind:"model", label:"3D model"});
+  micGalleryIndex = pic.querySelector("canvas") ? micGallery.findIndex(x => x.kind === "model") : 0;
+  micViewPlaceholder = document.createComment("microphone view position");
+  pic.before(micViewPlaceholder);
+  $("micViewFullTitle").textContent = `${mmKey} — ${pic.querySelector("canvas") ? "3D model" : "photo"}`;
+  $("micViewFullBody").append(pic);
+  dialog.hidden = false;
+  micGalleryRender();
+  $("micViewFullClose").focus();
+}
+function closeMicViewFull() {
+  const dialog = $("micViewFull");
+  if (!dialog || dialog.hidden) return;
+  const pic = $("mmPic");
+  const image = pic?.querySelector("img, svg"); if (image) image.style.transform = "";
+  if (micViewPlaceholder && pic) micViewPlaceholder.replaceWith(pic);
+  micViewPlaceholder = null;
+  dialog.hidden = true;
+  $("mmExpand")?.focus();
+}
+$("micViewFullClose").addEventListener("click", closeMicViewFull);
 function closeMicInfo() {
-  if (typeof micModel3D === "object") micModel3D.dropWarm();
+  closeMicViewFull();
+  if (typeof micModel3D === "object") { micModel3D.close(); micModel3D.dropWarm(); }
   $("micModal").hidden = true;
   mmKey = null;
 }
 document.addEventListener(
   "keydown",
   (e) => {
+    if (e.key === "Escape" && !$("micViewFull").hidden) {
+      closeMicViewFull();
+      e.stopImmediatePropagation();
+      return;
+    }
     if (e.key === "Escape" && !$("micModal").hidden) {
       closeMicInfo();
       e.stopPropagation();
@@ -5240,9 +5328,49 @@ function modelFromDb(r) {
 function micRetail(r) { return (inv().micRetail || {})[keyForDb(r)] || r.retailPrice || null; }
 function micRetailAmount(p) { const pack=p.packSize || (/\bpair\b/i.test(p.note || '') ? 2 : 1); return Math.round(p.usd*pack/10)*10/pack; }
 function micPriceBand(p, values) { if(!p || !Number.isFinite(p.usd) || !values.length) return 0; const min=Math.min(...values), max=Math.max(...values); return min===max ? 1 : Math.max(1,Math.min(5,Math.floor((p.usd-min)/(max-min)*5)+1)); }
-function micRetailHTML(r, values) { const p=micRetail(r); if (!p || !Number.isFinite(p.usd)) return '<span class="m">—</span>'; const known=values || MICDB.map(micRetail).filter(Boolean).map(x=>x.usd).filter(Number.isFinite), band=micPriceBand(p,known), title=`Retail: $${p.usd.toFixed(2)} per mic (rounded ~$${micRetailAmount(p)}) · checked ${p.date}${p.note ? ' · '+p.note : ''}`; return `<a href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(title)}" aria-label="${esc('$'.repeat(band)+' · '+title)}">${'$'.repeat(band)} <span class="m">($${p.usd.toFixed(2)})</span></a>`; }
-function micRetailFullHTML(r) { const p=r && micRetail(r); if(!p || !Number.isFinite(p.usd)) return `<span class="m">No sourced retail price yet.${p?.note ? ' '+esc(p.note) : ''}${p?.date ? ' Checked '+esc(p.date)+'.' : ''}</span>${/^https?:\/\//i.test(p?.url || '') ? ` <a href="${esc(p.url)}" target="_blank" rel="noopener">Price research source</a>` : ''}`; const title=`${p.note ? p.note+' · ' : ''}checked ${p.date}`; return `<a href="${esc(p.url)}" target="_blank" rel="noopener">$${p.usd.toFixed(2)} per mic</a> <span class="m">(${esc(title)}; rounded ~$${micRetailAmount(p)} per mic)</span>`; }
-const dbF = { q: "", ownedOnly: false, types: new Set(), txt: {}, min: {}, sel: {} };
+function micPriceInfo(r) {
+  const old = r && r.originalPrice;
+  if (r?.prod === "No" && old && Number.isFinite(old.usd) && Number.isInteger(old.year) && old.currency === "USD") {
+    const cpi = Number(old.cpiIndex);
+    const todayUsd = Number.isFinite(cpi) && cpi > 0 ? old.usd * MIC_PRICE_INDEX.current / cpi : null;
+    return { kind: "historical", old, todayUsd: Number.isFinite(todayUsd) ? todayUsd : null };
+  }
+  const retail = r && micRetail(r);
+  return retail && Number.isFinite(retail.usd) ? { kind: "retail", retail, todayUsd: retail.usd } : null;
+}
+function micPriceValues() { return MICDB.map(r => micPriceInfo(r)?.todayUsd).filter(Number.isFinite); }
+function micPriceSource(url, label) { return /^https?:\/\//i.test(url || '') ? `<a href="${esc(url)}" target="_blank" rel="noopener">${label}</a>` : ''; }
+function micRetailHTML(r, values) {
+  const info = micPriceInfo(r);
+  if (!info || !Number.isFinite(info.todayUsd)) return '<span class="m">—</span>';
+  const amount = info.kind === "historical" ? Math.round(info.todayUsd) : info.retail.usd;
+  const known = values || micPriceValues();
+  const band = micPriceBand({usd: amount}, known);
+  if (info.kind === "historical") {
+    const old = info.old, title = `About $${amount} in ${MIC_PRICE_INDEX.asOf} dollars using ${MIC_PRICE_INDEX.name}; original price $${old.usd.toFixed(2)} in ${old.year}.`;
+    const label = `<span class="dbPriceMain">${'$'.repeat(band)} ~$${amount} today</span><span class="dbPriceSub">Original $${old.usd.toFixed(2)} (${old.year})</span>`;
+    return `<span title="${esc(title)}">${micPriceSource(old.source, label) || label}</span>`;
+  }
+  const p = info.retail, title = `Retail: $${p.usd.toFixed(2)} per mic (rounded ~$${micRetailAmount(p)}) · checked ${p.date}${p.note ? ' · '+p.note : ''}`;
+  const label = `${'$'.repeat(band)} <span class="m">($${p.usd.toFixed(2)})</span>`;
+  return /^https?:\/\//i.test(p.url || '') ? `<a href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(title)}" aria-label="${esc('$'.repeat(band)+' · '+title)}">${label}</a>` : `<span title="${esc(title)}">${label}</span>`;
+}
+function micRetailFullHTML(r) {
+  const info = r && micPriceInfo(r);
+  if (info?.kind === "historical") {
+    const old=info.old, oldLine=`Original price: $${old.usd.toFixed(2)} USD (${old.year})`;
+    const source=micPriceSource(old.source, "Original-price source");
+    if (!Number.isFinite(info.todayUsd)) return `<span class="m">${oldLine}. CPI reference for this year is missing.</span>${source ? ` ${source}` : ''}`;
+    const amount=Math.round(info.todayUsd), cpi=micPriceSource(MIC_PRICE_INDEX.dataSource, "BLS CPI-U data");
+    return `<strong>About $${amount} in ${MIC_PRICE_INDEX.asOf} dollars per mic</strong><br><span class="m">${oldLine}. Adjusted using ${esc(MIC_PRICE_INDEX.name)} through ${MIC_PRICE_INDEX.asOf}; approximate purchasing-power comparison.</span><br>${source}${source ? ' · ' : ''}${cpi}`;
+  }
+  const p = info?.retail || (r && micRetail(r));
+  if(!p || !Number.isFinite(p.usd)) return `<span class="m">No sourced current price yet.${p?.note ? ' '+esc(p.note) : ''}${p?.date ? ' Checked '+esc(p.date)+'.' : ''}</span>${/^https?:\/\//i.test(p?.url || '') ? ` <a href="${esc(p.url)}" target="_blank" rel="noopener">Price research source</a>` : ''}`;
+  const title=`${p.note ? p.note+' · ' : ''}checked ${p.date}`;
+  const price=micPriceSource(p.url, `$${p.usd.toFixed(2)} per mic`);
+  return `${price || `$${p.usd.toFixed(2)} per mic`} <span class="m">(${esc(title)}; rounded ~$${micRetailAmount(p)} per mic)</span>`;
+}
+const dbF = { q: "", ownedOnly: false, hideDiscontinued: !!setting("mic.hideDiscontinued"), types: new Set(), txt: {}, min: {}, sel: {} };
 // tags: attributes that don't need their own column; picked like store filters and still searchable
 function tagsOf(r) {
   const T = [],
@@ -5274,18 +5402,54 @@ function tagsOf(r) {
 }
 const MICTAGS = new Map(MICDB.map((r) => [r, tagsOf(r)])),
   micTags = (r) => MICTAGS.get(r) || (MICTAGS.set(r, tagsOf(r)), MICTAGS.get(r)); // mics added later have no entry yet
-function dbRows(skipTags) {
-  const q = dbF.q.toLowerCase().replace(/\s+/g, "");
+// The first three cells and Add stay visible; the family grouping wrapper relies on them.
+const dbColumns = [
+  ["photo", "Photo"], ["info", "Info"], ["brand", "Brand"], ["model", "Model"], ["tags", "Tags"], ["applications", "Applications"], ["phantom", "+48"],
+  ["type", "Type"], ["patterns", "Patterns"], ["sensitivity", "Sens. mV/Pa"],
+  ["spl", "Max SPL"], ["power", "Power"], ["production", "In production"],
+  ["uses", "Good for"], ["price", "Price today"], ["own", "Own"], ["add", "Add"]
+];
+let dbSort = { key: "brand", direction: 1 };
+function dbHiddenColumns() {
+  const saved = setting("mic.hiddenColumns");
+  return new Set(Array.isArray(saved) ? saved.filter(key => dbColumns.filter(c => !["photo", "info", "brand", "model", "add"].includes(c[0])).some(c => c[0] === key)) : []);
+}
+function dbSortValue(r, key) {
+  const values = { brand: r.b, model: r.m, tags: micTags(r).join(" "), applications: micTags(r).filter(t => /^Good (on|as) /.test(t)).join(" "), phantom: /phantom/i.test(r.pw || "") && !/battery/i.test(r.pw || "") ? 1 : 0, type: r.t, patterns: r.p,
+    sensitivity: r.s, spl: r.x, power: r.pw, production: r.prod, uses: r.u,
+    price: micPriceInfo(r)?.todayUsd, own: (MODELS[keyForDb(r)] || {}).n || 0 };
+  return values[key];
+}
+function dbCompare(a, b) {
+  const av = dbSortValue(a, dbSort.key), bv = dbSortValue(b, dbSort.key);
+  const missingA = av == null || av === "", missingB = bv == null || bv === "";
+  if (missingA !== missingB) return missingA ? 1 : -1;
+  const cmp = missingA ? 0 : typeof av === "number" && typeof bv === "number"
+    ? av - bv : String(av).localeCompare(String(bv), undefined, { numeric: true, sensitivity: "base" });
+  return cmp * dbSort.direction || (a.b + " " + a.m).localeCompare(b.b + " " + b.m);
+}
+function applyDbColumns() {
+  const hidden = dbHiddenColumns();
+  document.querySelectorAll(".dbg thead tr, #dbBody tr").forEach(row => {
+    if (row.cells.length !== dbColumns.length) return;
+    dbColumns.forEach(([key], i) => { row.cells[i].hidden = hidden.has(key); });
+  });
+  const empty = $("dbBody").querySelector("td[colspan]");
+  if (empty) empty.colSpan = dbColumns.length - hidden.size;
+}
+function dbRows(skipTags, filters = dbF) {
+  const q = filters.q.toLowerCase().replace(/\s+/g, "");
   return MICDB.filter((r) => {
-    if (dbF.ownedOnly && !((MODELS[keyForDb(r)] || {}).n > 0)) return false;
+    if (filters.hideDiscontinued && r.prod === "No") return false;
+    if (filters.ownedOnly && !((MODELS[keyForDb(r)] || {}).n > 0)) return false;
     const tg = micTags(r);
-    if (!skipTags && dbF.tags && dbF.tags.size && ![...dbF.tags].every((x) => tg.includes(x))) return false;
-    if (dbF.tagTxt && !tg.join(" ").toLowerCase().includes(dbF.tagTxt.toLowerCase())) return false;
+    if (!skipTags && filters.tags && filters.tags.size && ![...filters.tags].every((x) => tg.includes(x))) return false;
+    if (filters.tagTxt && !tg.join(" ").toLowerCase().includes(filters.tagTxt.toLowerCase())) return false;
     const name = (r.b + " " + r.m + " " + (r.aka || []).join(" ") + " " + r.t + " " + r.u + " " + tg.join(" ")).toLowerCase();
     if (q && !name.replace(/\s+/g, "").includes(q)) return false;
-    if (dbF.types.size && !dbF.types.has(typeNorm(r.t))) return false;
-    for (const f in dbF.txt) {
-      const v = dbF.txt[f];
+    if (filters.types.size && !filters.types.has(typeNorm(r.t))) return false;
+    for (const f in filters.txt) {
+      const v = filters.txt[f];
       if (
         v &&
         !String(r[f] ?? "")
@@ -5294,16 +5458,16 @@ function dbRows(skipTags) {
       )
         return false;
     }
-    for (const f in dbF.min) {
-      const v = dbF.min[f];
+    for (const f in filters.min) {
+      const v = filters.min[f];
       if (v !== "" && v != null && !(r[f] != null && r[f] >= +v)) return false;
     }
-    for (const f in dbF.sel) {
-      const v = dbF.sel[f];
+    for (const f in filters.sel) {
+      const v = filters.sel[f];
       if (v && r[f] !== v) return false;
     }
     return true;
-  }).sort((a, b) => (a.b + a.m).localeCompare(b.b + b.m));
+  }).sort(dbCompare);
 }
 function keyForDb(r) {
   const k = r.b + " " + r.m;
@@ -5313,56 +5477,128 @@ function keyForDb(r) {
 }
 function renderTagBar() {
   dbF.tags = dbF.tags || new Set();
-  const base = dbRows(true),
-    cnt = {};
-  for (const r of base) for (const x of micTags(r)) cnt[x] = (cnt[x] || 0) + 1;
-  const all = [...new Set(MICDB.flatMap(micTags))].sort();
-  $("dbTagBar").innerHTML =
-    `<span class="m">Tags:</span>` +
-    all
-      .map((x) => {
-        const on = dbF.tags.has(x),
-          n = cnt[x] || 0;
-        return `<button class="tag ${on ? "on" : ""}" data-tagbtn="${x}" ${!n && !on ? "disabled" : ""} aria-pressed="${on}">${x} <span class="m">${n}</span></button>`;
-      })
-      .join("") +
-    (dbF.tags.size ? `<button class="hb" id="dbTagClear">Clear tags</button>` : "");
-  $("dbTagBar")
-    .querySelectorAll("[data-tagbtn]")
-    .forEach(
-      (b) =>
-        (b.onclick = () => {
-          const x = b.dataset.tagbtn;
-          dbF.tags.has(x) ? dbF.tags.delete(x) : dbF.tags.add(x);
-          renderDbGrid();
-        }),
-    );
-  if ($("dbTagClear"))
-    $("dbTagClear").onclick = () => {
-      dbF.tags.clear();
-      renderDbGrid();
-    };
+  const input = $("dbTagSearch"), options = $("dbTagOptions"), selected = $("dbSelectedTags");
+  const counts = {};
+  for (const row of dbRows(true)) for (const tag of micTags(row)) counts[tag] = (counts[tag] || 0) + 1;
+  const query = input.value.trim().toLowerCase();
+  const tags = [...new Set(MICDB.flatMap(micTags))].sort();
+  options.innerHTML = tags.filter(tag => tag.toLowerCase().includes(query)).map(tag => {
+    const on = dbF.tags.has(tag), count = counts[tag] || 0;
+    return `<button type="button" role="option" aria-selected="${on}" data-tagbtn="${esc(tag)}" ${!count && !on ? "disabled" : ""}>${esc(tag)} <span class="m">${count}</span></button>`;
+  }).join("") || '<div class="m dbTagEmpty">No matching tags</div>';
+  selected.innerHTML = [...dbF.tags].map(tag => `<button type="button" class="tag on" data-tagremove="${esc(tag)}" aria-label="Remove ${esc(tag)} tag">${esc(tag)} ×</button>`).join("") + (dbF.tags.size ? '<button type="button" class="hb" id="dbTagClear">Clear tags</button>' : '');
+}
+function initDbTagSelector() {
+  const input = $("dbTagSearch"), options = $("dbTagOptions"), bar = $("dbTagBar");
+  function show(open) { options.hidden = !open; input.setAttribute("aria-expanded", String(open)); }
+  input.addEventListener("focus", () => { renderTagBar(); show(true); });
+  input.addEventListener("input", () => { renderTagBar(); show(true); });
+  input.addEventListener("keydown", e => {
+    if (e.key === "Escape") { show(false); e.stopPropagation(); }
+    if (e.key === "ArrowDown") { e.preventDefault(); show(true); options.querySelector("button:not(:disabled)")?.focus(); }
+    if (e.key === "Enter") { const first = options.querySelector("button:not(:disabled)"); if (!options.hidden && first) { e.preventDefault(); first.click(); } }
+  });
+  options.addEventListener("keydown", e => {
+    const buttons = [...options.querySelectorAll("button:not(:disabled)")], index = buttons.indexOf(document.activeElement);
+    if (e.key === "Escape") { show(false); input.focus(); show(false); e.stopPropagation(); }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); buttons[Math.max(0, Math.min(buttons.length - 1, index + (e.key === "ArrowDown" ? 1 : -1)))]?.focus(); }
+  });
+  options.addEventListener("click", e => {
+    const button = e.target.closest("[data-tagbtn]"); if (!button) return;
+    const tag = button.dataset.tagbtn; dbF.tags.has(tag) ? dbF.tags.delete(tag) : dbF.tags.add(tag);
+    input.value = ""; renderDbGrid(); input.focus(); show(true);
+  });
+  $("dbSelectedTags").addEventListener("click", e => {
+    const button = e.target.closest("[data-tagremove]");
+    if (button) dbF.tags.delete(button.dataset.tagremove); else if (e.target.closest("#dbTagClear")) dbF.tags.clear(); else return;
+    renderDbGrid(); input.focus();
+  });
+  document.addEventListener("pointerdown", e => { if (!bar.contains(e.target)) show(false); });
+}
+// Find the smallest filter changes that reveal actual matches without changing the search.
+function dbRecoveryOptions() {
+  if (!dbF.q.trim()) return [];
+  const blank = { q: dbF.q, ownedOnly: false, hideDiscontinued: false, types: new Set(), tags: new Set(), tagTxt: "", txt: {}, min: {}, sel: {} };
+  const matches = dbRows(false, blank);
+  if (!matches.length) return [];
+  const rules = [];
+  function add(label, patch, clear) {
+    const allowed = new Set(dbRows(false, {...blank, ...patch}));
+    rules.push({label, clear, allowed});
+  }
+  if (dbF.hideDiscontinued) add("Include discontinued", {hideDiscontinued:true}, () => { $("dbHideDiscontinued").checked = false; $("dbHideDiscontinued").dispatchEvent(new Event("change")); });
+  if (dbF.ownedOnly) add("Include mics outside my inventory", {ownedOnly:true}, () => { $("dbOwnedOnly").checked = false; $("dbOwnedOnly").dispatchEvent(new Event("change")); });
+  if (dbF.types.size) add("Clear type filter", {types:dbF.types}, () => { dbF.types.clear(); $("dbTypes").querySelectorAll("input").forEach(c => c.checked = false); $("dbTypeSum").textContent = "All types"; });
+  for (const tag of dbF.tags || []) add(`Remove ${tag} tag`, {tags:new Set([tag])}, () => dbF.tags.delete(tag));
+  if (dbF.tagTxt) add("Clear tag text filter", {tagTxt:dbF.tagTxt}, () => { dbF.tagTxt = ""; document.querySelector("[data-ftag]").value = ""; });
+  for (const [kind, selector, labels] of [["txt", "data-f", {b:"brand",m:"model",p:"patterns",pw:"power",u:"uses"}], ["min", "data-fmin", {s:"minimum sensitivity",x:"minimum max SPL"}], ["sel", "data-fsel", {prod:"production"}]]) {
+    for (const [key, value] of Object.entries(dbF[kind])) {
+      if (value === "" || value == null) continue;
+      add(`Clear ${labels[key] || key} filter`, {[kind]:{[key]:value}}, () => { dbF[kind][key] = ""; document.querySelector(`[${selector}="${key}"]`).value = ""; });
+    }
+  }
+  const choices = new Map();
+  for (const row of matches) {
+    const missing = rules.map((rule, i) => rule.allowed.has(row) ? -1 : i).filter(i => i >= 0);
+    if (missing.length) choices.set(missing.join(","), missing);
+  }
+  const sets = [...choices.values()];
+  return sets.filter(a => !sets.some(b => b.length < a.length && b.every(i => a.includes(i))))
+    .sort((a,b) => a.length - b.length).slice(0, 5).map(indices => indices.map(i => rules[i]));
+}
+// Describe only applied filters; text entered to find a tag is not itself a filter.
+function dbFilterSummary(filters) {
+  const parts = [], quoted = value => `“${String(value).trim()}”`;
+  if (filters.q.trim()) parts.push(`search: ${quoted(filters.q)}`);
+  if (filters.ownedOnly) parts.push("in my inventory");
+  if (filters.hideDiscontinued) parts.push("excluding discontinued");
+  if (filters.types.size) parts.push(`type: ${[...filters.types].join(" or ")}`);
+  if (filters.tags && filters.tags.size) parts.push(`all tags: ${[...filters.tags].join(", ")}`);
+  if (filters.tagTxt && filters.tagTxt.trim()) parts.push(`tags contain ${quoted(filters.tagTxt)}`);
+  const labels = {b: "brand", m: "model", p: "pattern", pw: "power", u: "application"};
+  for (const [key, label] of Object.entries(labels)) {
+    const value = filters.txt[key];
+    if (value && value.trim()) parts.push(`${label} contains ${quoted(value)}`);
+  }
+  if (filters.min.s !== "" && filters.min.s != null) parts.push(`sensitivity at least ${filters.min.s} mV/Pa`);
+  if (filters.min.x !== "" && filters.min.x != null) parts.push(`max SPL at least ${filters.min.x} dB`);
+  if (filters.sel.prod) parts.push(`in production: ${filters.sel.prod}`);
+  return parts.length ? `Filters: ${parts.join("; ")}` : "No filters applied";
 }
 function renderDbGrid() {
   renderTagBar();
-  const rows = dbRows(), prices=MICDB.map(micRetail).filter(Boolean).map(p=>p.usd).filter(Number.isFinite);
-  $('dbPriceSummary').textContent = prices.length ? `${prices.length} of ${MICDB.length} have prices, from $${Math.min(...prices).toFixed(2)} to $${Math.max(...prices).toFixed(2)}. High outliers can make lower prices share a band; exact prices are shown.` : 'No sourced prices are available.';
+  const rows = dbRows(), prices=micPriceValues();
+  $('dbPriceSummary').textContent = prices.length ? `${prices.length} of ${MICDB.length} have prices. Historical prices use BLS CPI-U through ${MIC_PRICE_INDEX.asOf}; figures are approximate.` : 'No sourced prices are available.';
   $("dbCount").textContent = `${rows.length} of ${MICDB.length} mics`;
+  $("dbStatusCount").textContent = `${rows.length} shown / ${MICDB.length} total microphones`;
+  $("dbStatusFilters").textContent = dbFilterSummary(dbF);
   $("dbBody").innerHTML =
     rows
       .map((r, i) => {
         const k = keyForDb(r),
           own = MODELS[k] ? MODELS[k].n : 0,
           add = inv().micAdd[k] || 0;
-        return `<tr><td><button class="hb" data-dbinfo="${MICDB.indexOf(r)}" aria-label="Info about ${esc(r.b)} ${esc(r.m)}">ⓘ</button></td><td>${esc(r.b)}</td><td><b>${esc(r.m)}</b>${r.aka ? `<div class="m" title="Also listed as">aka ${esc(r.aka.join(", "))}</div>` : ""}</td><td style="white-space:normal;min-width:160px">${micTags(
-          r,
-        )
-          .map((x) => `<span class="tag ${dbF.tags && dbF.tags.has(x) ? "on" : ""}" data-tagclick="${x}">${x}</span>`)
-          .join(
-            "",
-          )}</td><td>${r.t}</td><td title="${r.p}">${r.p.length > 26 ? r.p.slice(0, 25) + "…" : r.p}</td><td>${r.s ?? "—"}</td><td>${r.x ?? "—"}${r.xp ? ` / ${r.xp}` : ""}</td><td>${r.pw}</td><td>${r.prod}</td><td title="${r.u}">${r.u.length > 30 ? r.u.slice(0, 29) + "…" : r.u}</td><td>${micRetailHTML(r,prices)}</td><td>${own}${add ? ` <span class="badge">+${add}</span>` : ""}</td><td><button data-dbadd="${MICDB.indexOf(r)}">${own || add ? "+1" : "Add"}</button></td></tr>`;
+        const index = MICDB.indexOf(r), tags = micTags(r), application = x => /^Good (on|as) /.test(x);
+        const label = x => x.replace(/^Good on /, "").replace(/^Good as /, "").replace(/ \([^)]*\)$/, "");
+        const chips = list => list.map(x => `<span class="tag ${dbF.tags && dbF.tags.has(x) ? "on" : ""}" data-tagclick="${esc(x)}" title="${esc(x)}">${esc(label(x))}</span>`).join("");
+        const model = MODELS[k] || modelFromDb(r);
+        return `<tr><td><button class="dbThumb" data-dbinfo="${index}" aria-label="Open ${esc(r.b)} ${esc(r.m)} mic card">${inv().photos[k] || DB_PHOTO_NAMES.has(photoName(k)) ? micImg(k, model) : micSil(model.type)}</button></td><td><button class="hb" data-dbinfo="${index}" aria-label="Info about ${esc(r.b)} ${esc(r.m)}">ⓘ</button></td><td>${esc(r.b)}</td><td><button class="dbModelLink" data-dbinfo="${index}">${esc(r.m)}</button>${r.aka ? `<div class="m" title="Also listed as">aka ${esc(r.aka.join(", "))}</div>` : ""}</td><td class="dbTagCell">${chips(tags.filter(x => !application(x) && x !== "Needs phantom power"))}</td><td class="dbTagCell">${chips(tags.filter(application))}</td><td class="dbPhantom">${/phantom/i.test(r.pw || "") && !/battery/i.test(r.pw || "") ? '<span title="Requires phantom power" aria-label="Requires phantom power">+48</span>' : ""}</td><td>${r.t}</td><td title="${r.p}">${r.p.length > 26 ? r.p.slice(0, 25) + "…" : r.p}</td><td>${r.s ?? "—"}</td><td>${r.x ?? "—"}${r.xp ? ` / ${r.xp}` : ""}</td><td>${r.pw}</td><td>${r.prod}</td><td title="${r.u}">${r.u.length > 30 ? r.u.slice(0, 29) + "…" : r.u}</td><td class="dbPriceCell">${micRetailHTML(r,prices)}</td><td>${own}${add ? ` <span class="badge">+${add}</span>` : ""}</td><td><button data-dbadd="${MICDB.indexOf(r)}">${own || add ? "+1" : "Add"}</button></td></tr>`;
       })
-      .join("") || `<tr><td colspan="14" class="m">No mics match. Clear a filter or try a shorter search.</td></tr>`;
+      .join("") || `<tr><td colspan="17" class="m">No mics match. Clear a filter or try a shorter search.</td></tr>`;
+  if (!rows.length) {
+    const choices = dbRecoveryOptions(), cell = $("dbBody").querySelector("td");
+    if (choices.length) {
+      cell.textContent = "Matching mics are hidden by filters. ";
+      choices.forEach((choice, index) => {
+        const button = document.createElement("button");
+        button.type = "button"; button.textContent = choice.map(rule => rule.label).join(" + ");
+        button.addEventListener("click", () => { choice.forEach(rule => rule.clear()); renderDbGrid(); });
+        if (index) cell.append(" or ");
+        cell.append(button);
+      });
+    }
+  }
+  applyDbColumns();
   $("dbBody")
     .querySelectorAll("[data-dbadd]")
     .forEach(
@@ -5404,6 +5640,40 @@ $('addMicClose').addEventListener('click', closeAddMic);
 $('addMicModal').addEventListener('click', e => { if (e.target === $('addMicModal')) closeAddMic(); });
 $('addMicModal').addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeAddMic(); } });
 (function initDbGrid() {
+  const chooser = $("dbColumnChoices"), menu = $("dbColumns");
+  const hidden = dbHiddenColumns();
+  chooser.innerHTML = dbColumns.filter(c => !["photo", "info", "brand", "model", "add"].includes(c[0])).map(([key, label]) =>
+    `<label><input type="checkbox" value="${key}" ${hidden.has(key) ? "" : "checked"}> ${label}</label>`).join("");
+  chooser.addEventListener("change", () => {
+    settings.set("mic.hiddenColumns", Array.from(chooser.querySelectorAll("input:not(:checked)"), input => input.value));
+    renderDbGrid();
+  });
+  $("dbColumnsReset").addEventListener("click", () => {
+    chooser.querySelectorAll("input").forEach(input => { input.checked = true; });
+    settings.reset("mic.hiddenColumns");
+    renderDbGrid();
+  });
+  const toggle = $("dbColumnsToggle"), panel = $("dbColumnsMenu");
+  function showDbColumns(show) { panel.hidden = !show; toggle.setAttribute("aria-expanded", String(show)); }
+  toggle.addEventListener("click", () => showDbColumns(panel.hidden));
+  menu.addEventListener("keydown", e => { if (e.key === "Escape" && !panel.hidden) { e.preventDefault(); e.stopPropagation(); showDbColumns(false); toggle.focus(); } });
+  const headers = document.querySelectorAll(".dbg thead tr:first-child th");
+  dbColumns.forEach(([key, label], i) => {
+    if (key === "photo" || key === "info" || key === "add") return;
+    const button = document.createElement("button");
+    button.type = "button"; button.className = "dbSort"; button.textContent = label;
+    button.setAttribute("aria-label", `Sort by ${label}`);
+    button.addEventListener("click", () => {
+      dbSort = { key, direction: dbSort.key === key ? -dbSort.direction : 1 };
+      headers.forEach(th => th.removeAttribute("aria-sort"));
+      headers[i].setAttribute("aria-sort", dbSort.direction === 1 ? "ascending" : "descending");
+      renderDbGrid();
+    });
+    headers[i].replaceChildren(button);
+  });
+  headers[2].setAttribute("aria-sort", "ascending");
+  $('dbHideDiscontinued').checked = dbF.hideDiscontinued;
+  $('dbHideDiscontinued').addEventListener('change', () => { dbF.hideDiscontinued = $('dbHideDiscontinued').checked; settings.set('mic.hideDiscontinued', dbF.hideDiscontinued); renderDbGrid(); });
   $('dbOwnedOnly').addEventListener('change', () => { dbF.ownedOnly = $('dbOwnedOnly').checked; renderDbGrid(); });
   const types = [...new Set(MICDB.map((r) => typeNorm(r.t)))].sort();
   $("dbTypes").innerHTML = types
@@ -5419,6 +5689,7 @@ $('addMicModal').addEventListener('keydown', e => { if (e.key === 'Escape') { e.
           renderDbGrid();
         }),
     );
+  initDbTagSelector();
   $("dbQ").oninput = () => {
     dbF.q = $("dbQ").value;
     renderDbGrid();

@@ -35,24 +35,25 @@
   function redrawSelection() { draw(true);window.refreshPlannerScene3d?.(); }
   [sv,$('c3')].forEach(surface=>{
     surface.addEventListener('pointerdown',e=>{
+      if(gesture){e.preventDefault();e.stopImmediatePropagation();return;}
       if(e.button!==0 || e.shiftKey || (mode!=='box' && mode!=='lasso' && !(mode==='hand'&&surface===sv))) return;
       if(typeof wireDraw==='object' && wireDraw.mode) return;
       e.preventDefault();e.stopImmediatePropagation();
       gesture={surface,mode,pointerId:e.pointerId,points:[[e.clientX,e.clientY]],startX:e.clientX,startY:e.clientY,viewX:VB.x,viewY:VB.y,scale:VB.w/sv.getBoundingClientRect().width};surface.setPointerCapture(e.pointerId);
     },true);
-    surface.addEventListener('pointermove',e=>{if(!gesture||gesture.surface!==surface)return;e.stopImmediatePropagation();
+    surface.addEventListener('pointermove',e=>{if(!gesture||gesture.surface!==surface)return;e.stopImmediatePropagation();if(gesture.pointerId!==e.pointerId)return;
       if(gesture.mode==='hand'){VB.x=gesture.viewX-(e.clientX-gesture.startX)*gesture.scale;VB.y=gesture.viewY-(e.clientY-gesture.startY)*gesture.scale;applyVB();return;}
       const p=[e.clientX,e.clientY];if(gesture.mode==='box') gesture.points=[gesture.points[0],p];else if(Math.hypot(p[0]-gesture.points.at(-1)[0],p[1]-gesture.points.at(-1)[1])>=3)gesture.points.push(p);
       drawOverlay(gesture.points,gesture.mode==='box');
     },true);
-    surface.addEventListener('pointerup',e=>{if(!gesture||gesture.surface!==surface)return;e.stopImmediatePropagation();const current=gesture;gesture=null;clearOverlay();if(current.mode==='hand')return;
+    surface.addEventListener('pointerup',e=>{if(!gesture||gesture.surface!==surface)return;e.stopImmediatePropagation();if(gesture.pointerId!==e.pointerId)return;const current=gesture;gesture=null;clearOverlay();if(current.mode==='hand')return;
       if(current.mode==='box') setMode('cursor');
       const first=current.points[0],last=[e.clientX,e.clientY];if(Math.hypot(last[0]-first[0],last[1]-first[1])<5){status('Drag around sections to select them.');return;}
       let poly=current.points;if(current.mode==='box') poly=[[first[0],first[1]],[last[0],first[1]],[last[0],last[1]],[first[0],last[1]]];else poly=[...poly,last];
       selected.clear();st.groups.forEach(g=>{if(groupFraction(g,poly,surface)>.5) selected.set(g.k,g);});sel=null;redrawSelection();const n=active().length;status(n ? `${n} section${n===1?'':'s'} selected. Right-click a selected section for actions.` : 'No section was more than half inside the selection.');
     },true);
-    surface.addEventListener('pointercancel',()=>{gesture=null;clearOverlay();},true);
-    surface.addEventListener('lostpointercapture',()=>{if(gesture?.surface===surface){gesture=null;clearOverlay();}},true);
+    surface.addEventListener('pointercancel',e=>{if(gesture?.surface===surface && gesture.pointerId===e.pointerId){gesture=null;clearOverlay();}},true);
+    surface.addEventListener('lostpointercapture',e=>{if(gesture?.surface===surface && gesture.pointerId===e.pointerId){gesture=null;clearOverlay();}},true);
   });
   window.addEventListener('blur',()=>{gesture=null;clearOverlay();});
   document.addEventListener('keydown',e=>{if(e.key!=='Escape'||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName))return;if(gesture){const g=gesture;gesture=null;clearOverlay();if(g.surface.hasPointerCapture(g.pointerId))g.surface.releasePointerCapture(g.pointerId);status('Selection cancelled.');}else if(active().length){selected.clear();redrawSelection();status('Selection cleared.');}},false);

@@ -4,7 +4,7 @@
 <!-- Content Security Policy (docs/ACCOUNTS_PLAN.md): sign-in tokens live in this page, so it only runs its own script
      files (no inline scripts or handlers) and only talks to its Supabase project and the guide's model CDN. Images may
      come from any https site (mic photos from shops). If js/config.js gets a new Supabase URL, change it here too. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob:; connect-src 'self' data: blob: https://ixoqdbdnjkjccwhykbej.supabase.co wss://ixoqdbdnjkjccwhykbej.supabase.co https://cdn.3dassets.dev; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob:; connect-src 'self' data: blob: https://ixoqdbdnjkjccwhykbej.supabase.co wss://ixoqdbdnjkjccwhykbej.supabase.co https://cdn.3dassets.dev; frame-src 'self' http://localhost:8765/docs/mic-live-feed.html; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>Rec Toolbox</title>
 <script src="js/onboarding-sandbox.js"></script>
 <script src="js/storage-migrate.js"></script>
@@ -63,7 +63,7 @@
  <div id="autoL" class="strip v"></div><div id="dockL" class="dock col"></div><div class="split" data-side="left"></div>
   <div id="mid"><div id="center" class="dg"><div id="centerHead" class="dh"></div><div id="centerBody" class="db"><div id="docCanvas"><div class="fieldbox" id="fb"><canvas id="liveHeat" hidden aria-hidden="true"></canvas><svg id="f" role="img" aria-label="Field plan" preserveAspectRatio="xMidYMid meet"><g id="world"><g id="gGrid"></g><g id="gHeat"></g><g id="gCont"></g><g id="gPolar"></g><g id="gRis"></g><g id="gGroups"></g><g id="gSight"></g><g id="gCables"></g><g id="gPhase"></g><g id="gMics"></g><g id="gGear"></g><g id="gWeb"></g><g id="gMeters"></g><g id="gDir"></g></g></svg><div id="tip"></div><div id="wireTip" class="wireTip" hidden aria-live="polite"></div><div id="plannerEmptyActions" class="plannerEmptyActions" hidden role="region" aria-label="Start this layout"><strong>Start this layout</strong><p class="m">Choose a space, use a starting template, or add your musicians.</p><div class="row"><button data-next="space">Choose a space</button><button data-next="template">Start from a template</button><button data-next="musicians">Add musicians</button></div></div><div id="canvasTools"><div class="canvasToolGroup"><button id="b2d" aria-pressed="true" title="Overhead view">▦ 2D</button><button id="b3d" aria-pressed="false" title="3D view">◩ 3D</button></div><div class="canvasToolGroup" id="canvasActionTools"><div class="selectionPicker"><button id="selectionModeButton" aria-haspopup="menu" aria-expanded="false" aria-label="Selection mode: Cursor" title="Selection mode: Cursor"><span id="selectionModeIcon" aria-hidden="true">↖</span> <span aria-hidden="true">▾</span></button><div id="selectionModeMenu" class="selectionModeMenu" role="menu" hidden><button data-selection-mode="cursor" role="menuitemradio">↖ Cursor</button><button data-selection-mode="hand" role="menuitemradio">✋ Hand / pan</button><button data-selection-mode="box" role="menuitemradio">▭ Box select</button><button data-selection-mode="lasso" role="menuitemradio">⌁ Freehand select</button></div></div><button id="bWire" aria-pressed="false" title="Draw cable (W): press on a mic, snake box or the desk and drag to where it plugs in; click the floor for bends">✎ Cable</button></div><div class="canvasToolGroup" id="canvasZoomTools"><button data-act="zoomout" title="Zoom out">−</button><button data-act="zoomin" title="Zoom in">+</button><button data-act="zoomfit">Fit</button><button data-act="rotccw" title="Rotate left">⟲</button><button data-act="rotcw" title="Rotate right">⟳</button></div></div>
    <div id="v3" hidden><canvas id="c3" aria-label="3D view of the field"></canvas>
-    <div class="hud3"><button id="s3reset">Reset view</button><button id="s3help" class="hb" aria-expanded="false" aria-controls="s3hints" title="Drag: orbit · right-drag or Shift-drag: pan · wheel: zoom · double-click: orbit round that spot · W A S D / arrows: fly · Q / E: down / up">?</button>
+    <div class="hud3"><button id="s3reset">Reset view</button><button id="s3help" class="hb" aria-label="3D navigation help" aria-expanded="false" aria-controls="s3hints" title="Drag: orbit · right-drag or Shift-drag: pan · wheel: zoom · double-click: orbit round that spot · W A S D / arrows: fly · Q / E: down / up">?</button>
      <div id="s3hints" class="m" hidden>Drag: orbit · right-drag or Shift-drag: pan · wheel: zoom · double-click: orbit round that spot · W A S D / arrows: fly · Q / E: down / up<br>3D options (analysis height, wall slice, heat volume) are in the View panel.</div></div>
    </div></div></div></div>
  </div><div class="split h" data-side="bottom"></div><div id="dockB" class="dock row2"></div><div id="autoB" class="strip h"></div></div>
@@ -81,6 +81,7 @@
 </div></div>
 <div id="acctModal" class="modalBg" hidden role="dialog" aria-modal="true" aria-labelledby="acctTitle"><div class="mmBox acctBox">
  <div class="mmHead"><h2 id="acctTitle" style="flex:1">Account</h2><button data-acctclose aria-label="Close">✕</button></div>
+ <p class="m" id="acctLocal" hidden></p>
  <p class="m">Optional. Signed in, your settings follow you to other browsers and devices; signed out, everything works as before and stays in this browser. <a href="privacy.html" target="_blank" rel="noopener">Privacy</a></p>
  <div id="acctNoWeb" hidden><p class="warn">Signing in works on <b>rectoolbox.net</b>, or from a local web server when testing (<code>python -m http.server 8000 --directory planner</code>, then open http://localhost:8000/). A page opened straight from disk can't sign in.</p></div>
  <div id="acctOut" hidden>
@@ -137,7 +138,7 @@
  <div class="optBody"><nav class="optTree"><input type="search" id="optSearch" placeholder="Search options" aria-label="Search options"><button data-page="general">General</button><button data-page="field">Setup planner › Field</button><button data-page="sound">Setup planner › Sound</button><button data-page="route">Setup planner › Smart route</button><button data-page="charts">Charts</button></nav>
   <div class="optPages">
    <section data-page="general" data-title="General"><h3>General</h3><p class="m">Saved in this browser. Export settings to keep a copy or move them to another computer.</p>
-    <div class="optRow" data-keys="theme colours colors appearance dark light illinois state isu match computer"><span class="optLbl">Theme</span><select id="optTheme" aria-label="Theme"><option value="auto">Match my computer (light or dark)</option><option value="dark">Dark</option><option value="light">Light</option><option value="isu">Red, white and black</option></select></div>
+    <div class="optRow" data-keys="theme colours colors appearance dark light illinois state isu match computer"><span class="optLbl">Theme</span><select id="optTheme" aria-label="Theme"><option value="auto">Match my computer (light or dark)</option><option value="dark">Dark</option><option value="light">Light</option><option value="studio">Backlog Studio</option><option value="isu">Red, white and black</option></select></div>
     <div class="optRow" data-keys="sidebar left panel icons expand"><span class="optLbl">Tool rail</span><label><input type="checkbox" id="optRail"> Collapse to icons</label></div>
     <div class="optRow" data-keys="backup share json"><span class="optLbl">Settings file</span><button data-act="settingsExport">Export settings…</button> <button data-act="settingsImport">Import settings…</button></div>
    </section>
@@ -163,6 +164,7 @@
    <p id="optNone" class="m" hidden>No options match.</p>
   </div></div></div></div>
 <div id="micModal" hidden role="dialog" aria-modal="true" aria-labelledby="mmTitle"><div class="mmBox" id="mmBox"></div></div>
+<div id="micViewFull" class="micViewFull" hidden role="dialog" aria-modal="true" aria-labelledby="micViewFullTitle"><div class="micViewFullHead"><h2 id="micViewFullTitle">Microphone view</h2><button id="micViewFullClose" aria-label="Close expanded microphone view">✕</button></div><div id="micViewFullBody"></div><div class="micGalleryTools"><button id="micGalleryPrev" aria-label="Previous microphone image">‹</button><span id="micGalleryCount" aria-live="polite"></span><button id="micGalleryNext" aria-label="Next microphone image">›</button><button id="micGalleryZoomOut" aria-label="Zoom out">−</button><button id="micGalleryZoomIn" aria-label="Zoom in">+</button><button id="micGalleryZoomReset">Reset zoom</button></div></div>
 <div id="infoModal" class="modalBg" hidden role="dialog" aria-modal="true" aria-labelledby="heatInfoTitle"><div class="mmBox" id="infoBox" style="width:min(720px,94vw)"></div></div>
 <div id="templateGalleryModal" class="modalBg" hidden role="dialog" aria-modal="true" aria-labelledby="templateGalleryTitle"><div class="mmBox" style="width:min(960px,94vw);max-height:90vh;overflow:auto"><div class="mmHead"><h2 id="templateGalleryTitle" class="f1">Start from a template</h2><button id="templateGalleryClose" aria-label="Close template gallery">✕</button></div><p class="m">Choose an existing starting point to review what it contains and changes.</p><div id="templateGalleryCards" class="templateGalleryCards"></div><div id="templateGalleryReview" hidden></div><p id="templateGalleryMessage" role="status"></p></div></div>
 <div id="adminModal" class="modalBg" hidden role="dialog" aria-modal="true" aria-labelledby="adminTitle"><div class="mmBox" style="width:min(1000px,94vw);max-height:90vh;overflow:auto"><div class="mmHead"><h2 id="adminTitle" class="f1">Admin dashboard</h2><button id="adminClose" aria-label="Close admin dashboard">✕</button></div><p class="m">Private administration for authorized accounts. Refresh to see current information.</p><div class="row"><button id="adminRefresh">Refresh</button><span id="adminMessage" role="status"></span></div><div id="adminBody"></div></div></div>
@@ -246,7 +248,7 @@
   <h4>Cables and snakes</h4><div class="row"><button id="workflowCableInventory">Edit cable inventory…</button><button id="workflowSnakeInventory" data-advanced>Snakes and stage boxes…</button></div><div id="stockBody"></div>
  </div>
  <div class="wc" data-win="sound">
-  <details class="panelHelp"><summary aria-label="Sound help">ⓘ Help</summary><p class="m">Right-click the canvas to choose a heatmap, add sound meters, or select a mic to compare its sound with its section.</p></details>
+  <details class="panelHelp"><summary aria-label="Sound help">ⓘ Help</summary><p class="m">Use View and heatmap options to choose a heatmap. In Advanced mode, use + Sound meter to add a meter, or select a mic to compare its sound with its section. On a computer, you can also right-click the canvas for heatmap and meter actions.</p></details>
   <div class="row"><button data-act="win:view">View and heatmap options…</button><button data-act="win:console">Warnings and checks…</button><button id="workflowPhase" data-advanced>Phase calculator…</button></div>
   <h4>Heatmap</h4><button data-act="heatinfo">Heatmap explanations…</button>
   <div data-advanced><h4>Sound meters</h4><div class="row"><button id="bMeter">+ Sound meter</button></div><div id="meterList"></div></div>
@@ -303,18 +305,18 @@
   <p class="m">Typical ranges from common references; real instruments, players and mics vary. Levels are dB SPL at 1 m, quiet to loud.</p>
  </div>
  <div class="wc micDbPane" data-win="micdb">
-  <p class="m">Search or filter any column. The ⓘ card links to technical references when available; check the exact model and source before relying on a specification.</p>
-  <div class="row"><input id="dbQ" type="search" placeholder="Search, e.g. c414 or clip-on" style="width:min(420px, 100%)" aria-label="Search the mic database"><span id="dbCount" class="m"></span></div>
-  <div class="row"><label><input type="checkbox" id="dbOwnedOnly"> Limit to my inventory</label></div>
-  <p class="m">$–$$$$$ compares known per-mic retail prices in five equal price intervals; the exact price appears beside the symbols. Hover or focus for the date and source details. Bands may change as more prices are added. A dash means no sourced price is available. <span id="dbPriceSummary"></span></p>
-  <div id="dbTagBar" class="row" style="flex-wrap:wrap;gap:4px" aria-label="Filter by tags"></div>
-  <div class="tw micDbGrid"><table class="dbg"><thead><tr><th>Info</th><th>Brand</th><th>Model</th><th>Tags</th><th>Type</th><th>Patterns</th><th>Sens. mV/Pa</th><th>Max SPL</th><th>Power</th><th>In production</th><th>Good for</th><th>Price range</th><th>Own</th><th></th></tr>
-  <tr><th></th><th><input data-f="b" placeholder="contains" aria-label="Filter brand"></th><th><input data-f="m" placeholder="contains" aria-label="Filter model"></th><th><input data-ftag placeholder="contains" aria-label="Filter tags"></th>
+  <div class="micDbControls">
+   <div class="micDbSearchRow"><input id="dbQ" type="search" placeholder="Search, e.g. c414 or clip-on" aria-label="Search the mic database"><span id="dbCount" class="m"></span><button id="addMicOpen" type="button">Add a microphone…</button><button type="button" hidden id="micManageDb">Microphone database management</button></div>
+   <div class="micDbFilterRow"><div id="dbTagBar" class="dbTagSelector"><label for="dbTagSearch">Tags</label><div class="dbTagInputWrap"><input id="dbTagSearch" type="search" aria-label="Find mic tags" placeholder="Find tags…" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="dbTagOptions"><div id="dbTagOptions" class="dbTagOptions" role="listbox" aria-label="Available tags" hidden></div></div><div id="dbSelectedTags" class="dbSelectedTags"></div></div><label><input type="checkbox" id="dbOwnedOnly"> Limit to my inventory</label><label><input type="checkbox" id="dbHideDiscontinued"> Hide discontinued</label><div id="dbColumns" class="dbColumns"><button type="button" id="dbColumnsToggle" aria-expanded="false" aria-controls="dbColumnsMenu">Choose columns</button><div id="dbColumnsMenu" class="dbColumnsMenu" hidden><fieldset><legend>Show columns</legend><div id="dbColumnChoices"></div></fieldset><button type="button" id="dbColumnsReset">Show all columns</button></div></div></div>
+  </div>
+  <span id="dbPriceSummary" hidden></span>
+  <div class="tw micDbGrid"><table class="dbg"><thead><tr><th>Photo</th><th>Info</th><th>Brand</th><th>Model</th><th>Tags</th><th>Applications</th><th>+48</th><th>Type</th><th>Patterns</th><th>Sens. mV/Pa</th><th>Max SPL</th><th>Power</th><th>In production</th><th>Good for</th><th title="Prices show current retail or an approximate inflation-adjusted historical price; the original price and year appear below when available.">Price today</th><th>Own</th><th></th></tr>
+  <tr><th></th><th></th><th><input data-f="b" placeholder="contains" aria-label="Filter brand"></th><th><input data-f="m" placeholder="contains" aria-label="Filter model"></th><th><input data-ftag placeholder="contains" aria-label="Filter tags"></th><th></th><th></th>
    <th><details class="msel"><summary id="dbTypeSum">All types</summary><div id="dbTypes" style="position:absolute;background:var(--card);border:1px solid var(--line2);padding:4px 6px;z-index:5"></div></details></th>
    <th><input data-f="p" placeholder="contains" aria-label="Filter patterns"></th><th><input data-fmin="s" type="number" min="0" placeholder="≥" style="width:56px" aria-label="Minimum sensitivity"></th><th><input data-fmin="x" type="number" min="0" placeholder="≥" style="width:56px" aria-label="Minimum max SPL"></th>
    <th><input data-f="pw" placeholder="contains" aria-label="Filter power"></th><th><select data-fsel="prod" aria-label="Filter in production"><option value="">Any</option><option>Yes</option><option>No</option><option>Unknown</option></select></th>
    <th><input data-f="u" placeholder="contains" aria-label="Filter uses"></th><th></th><th></th><th></th></tr></thead><tbody id="dbBody"></tbody></table></div>
-  <div class="row"><button id="addMicOpen">Add a microphone…</button></div>
+  <div id="dbStatus" class="micDbStatus" role="status" aria-live="polite"><span id="dbStatusCount"></span><span id="dbStatusFilters"></span></div>
  </div>
  <div class="wc" data-win="gear">
   <div class="rtabs" role="tablist"><button role="tab" data-tab="mics" class="on">Mics</button><button role="tab" data-tab="cables">Cables</button><button role="tab" data-tab="stands">Stands</button><button role="tab" data-tab="snakes">Snakes</button><button role="tab" data-tab="iface">Interfaces</button><button role="tab" data-tab="acc">Accessories</button></div>
@@ -374,7 +376,7 @@
   <div id="ioErr" class="err"></div>
  </div>
  <div class="wc" data-win="help">
-  <h4>Field</h4><p class="m">Drag to move anything except the director and the field markings. Ctrl/⌘-drag a section to rotate it; right-drag a section to resize it. Hover cables, mics and meters for details. Del removes the selected mic or meter; Esc deselects.</p>
+  <h4>Field</h4><p class="m">Drag sections, microphones, the director and other objects to move them. Ctrl/⌘-drag a section to rotate it; right-drag a section to resize it. Hover cables, mics and meters for details. Del removes the selected mic or meter; Esc deselects.</p><p class="m">On a touch screen, tap a spare microphone's name in Mics to add it at the default position, then drag it into place. Select a section to change its rotation or size in its settings.</p>
   <h4>Cables</h4><p class="m">Draw a cable by hand: select a mic, snake box or the desk and drag the round plug handle beside it (or Alt-drag the item, or press W / ✎ Cable for Draw cable mode). Click the floor for bends, then click where it plugs in. Shift keeps a segment at 0/45/90°, Backspace removes the last bend, Esc cancels. Click a cable to select it: drag a square to move a bend (double-click removes it), a circle to add a bend, the diamond near the plug end to re-plug it or carry on drawing. Delete removes the selected cable's hand-drawn path. Smart route leaves hand-drawn cables alone unless "Re-route hand-drawn cables too" is ticked (Route menu).</p>
   <h4>Windows</h4><p class="m">Drag a window's tab or title bar onto a highlighted edge to dock it there, onto another window to add it as a tab, or anywhere else to float it. The pin button collapses a docked window to the edge; hover the edge tab to slide it out, and pin it again to dock it. The ✕ hides a window; bring it back from the Window menu.</p>
   <h4>3D</h4><p class="m">Drag to orbit, right-drag or Shift-drag to pan, wheel to zoom, double-click to orbit round a spot, W A S D / arrows to fly, Q / E to go down and up.</p>
@@ -411,6 +413,7 @@
 <script src="js/load-data.js"></script>
 <script src="js/tools.js"></script>
 <script src="data/models.js"></script>
+<script src="data/mic-price-index.js"></script>
 <script src="data/micdb.js"></script>
 <script src="data/mic-looks.js"></script>
 <script src="data/guide-notes.js"></script>
@@ -438,7 +441,8 @@
 <script src="js/account.js"></script>
 <script src="js/feedback.js"></script>
 <script src="js/catalog.js"></script>
-<script src="js/admin.js"></script>
+<dialog id="micStudio" aria-labelledby="studioTitle"><header><h2 id="studioTitle">Microphone database management</h2><button id="studioClose">Close</button></header><div class="studio-controls"><input id="studioSearch" type="search" placeholder="Search microphones" aria-label="Search microphones"><label><input type="checkbox" id="studioHide"> Hide complete</label><label>Open canonical database or backlog <input id="studioFile" type="file" accept=".json"></label><button id="studioFlash">Preview flash</button></div><p id="studioSource"></p><section><strong id="studioTotal"></strong><div id="studioMeter"></div><span id="studioLegend"></span></section><div id="studioCards"></div><div id="studioTable"></div></dialog>
+<script src="js/mic-summary-state.js"></script><script src="js/mic-studio.js"></script><script src="js/admin.js"></script>
 <script src="js/feature-usage.js"></script>
 <script src="js/files.js"></script>
 <script src="js/team.js"></script>

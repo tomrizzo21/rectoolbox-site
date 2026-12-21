@@ -726,34 +726,114 @@ const RT_CONFIG = { demoProtection: false };
       }
     x.putImageData(img, 0, 0);
   }
-  /* ---------- waterfall (real 1/3-octave levels from the analyser) ---------- */
+  /* ---------- waterfall (real fractional-octave levels from the analyser) ---------- */
   const ISO = [
     20, 25, 31.5, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630, 800, 1000, 1250, 1600, 2000, 2500, 3150,
     4000, 5000, 6300, 8000, 10000, 12500, 16000, 20000,
   ];
+  const NOTES = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
   let wfTick = 0,
-    wfMax = -30;
-  (function () {
-    const ax = $("wfAxis");
-    ax.innerHTML =
-      [31.5, 125, 500, 2000, 8000]
-        .map(
-          (f) =>
-            `<span style="position:absolute;left:${((ISO.indexOf(f) / ISO.length) * 100 + 100 / ISO.length / 2).toFixed(1)}%;transform:translateX(-50%)">${f >= 1000 ? f / 1000 + "k" : f}</span>`,
-        )
-        .join("") + `<span style="position:absolute;right:0">Hz</span>`;
-  })();
+    wfMax = -30,
+    wfKey = "",
+    wfAxisKey = "",
+    wfAct = [],
+    wfFitLo = 0,
+    wfFitHi = 0,
+    wfVis = { b: [], lo: 0, hi: 0 };
+  const noteName = (f) => {
+    const m = Math.round(69 + 12 * Math.log2(f / 440));
+    return NOTES[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1);
+  };
+  const hzText = (f) => (f >= 1000 ? +(f / 1000).toFixed(2) + "k" : +f.toFixed(1) + "");
+  // Every band for the chosen detail (bands per octave): centres on 1 kHz * 2^(k/N), 20 Hz to 20 kHz.
+  function wfBands(N) {
+    if (N === 3) return ISO.slice();
+    const out = [];
+    for (let k = Math.ceil(N * Math.log2(20 / 1000)); k <= Math.floor(N * Math.log2(20000 / 1000)); k++)
+      out.push(1000 * 2 ** (k / N));
+    return out;
+  }
+  const wfBandsCache = {};
+  function wfAll(N) {
+    return wfBandsCache[N] || (wfBandsCache[N] = wfBands(N));
+  }
+  // The bands on screen: the chosen low/high range, or (Fit) just the bands that have recently carried sound.
+  function wfView() {
+    const N = +$("wfRes").value,
+      all = wfAll(N);
+    let lo = +$("wfLo").value,
+      hi = +$("wfHi").value;
+    if (hi <= lo) hi = lo * 2;
+    let i0 = all.findIndex((f) => f >= lo * 0.99),
+      i1 = all.length - 1;
+    while (i1 > i0 && all[i1] > hi * 1.01) i1--;
+    if (i0 < 0) i0 = 0;
+    if ($("wfFit").checked && wfAct.length === all.length) {
+      let a = i0,
+        z = i1;
+      while (a < z && wfAct[a] < 0.06) a++;
+      while (z > a && wfAct[z] < 0.06) z--;
+      a = Math.max(i0, a - 1);
+      z = Math.min(i1, z + 1);
+      if (z - a >= 5) {
+        i0 = a;
+        i1 = z;
+      }
+    }
+    return { N, all, i0, i1 };
+  }
+  function wfDrawAxis(v, W) {
+    const ax = $("wfAxis"),
+      n = v.i1 - v.i0 + 1,
+      unit = $("wfUnit").value,
+      key = [v.N, v.i0, v.i1, unit, W].join("|");
+    if (key === wfAxisKey) return;
+    wfAxisKey = key;
+    W = W || 600;
+    const px = W / n,
+      need = (unit === "note" ? 34 : 40) / px,
+      // Label every 1, 2, 3, 4, 6... bands, or whole octaves, so the labels fall on round positions.
+      step = [1, 2, 3, 4, 6, v.N, v.N * 2, v.N * 3, v.N * 4, v.N * 6, v.N * 8].sort((a, b) => a - b).find((c) => c >= need) || v.N * 8,
+      k0 = Math.round(v.N * Math.log2(v.all[v.i0] / 1000)); // band index relative to 1 kHz, so labels land on round bands
+    let h = "";
+    for (let i = v.i0; i <= v.i1; i++) {
+      if (((((k0 + i - v.i0) % step) + step) % step) !== 0) continue;
+      const f = v.all[i],
+        t = unit === "note" ? noteName(f) : hzText(f);
+      h += `<span style="position:absolute;left:${(((i - v.i0 + 0.5) / n) * 100).toFixed(2)}%;transform:translateX(-50%)">${t}</span>`;
+    }
+    ax.innerHTML = h + `<span style="position:absolute;right:0;top:-1px">${unit === "note" ? "" : "Hz"}</span>`;
+  }
+  // Redraw the labels straight away when a control changes, even while nothing is playing.
+  function wfRefresh() {
+    const v = wfView();
+    wfVis = { b: v.all.slice(v.i0, v.i1 + 1) };
+    wfDrawAxis(v, $("wfCan").clientWidth);
+  }
+  for (const id of ["wfRes", "wfLo", "wfHi", "wfFit", "wfUnit"]) $(id).addEventListener("change", wfRefresh);
+  wfRefresh();
   $("wfClear").onclick = () => {
     const c = $("wfCan");
     c.getContext("2d").clearRect(0, 0, c.width, c.height);
   };
-  function wfColour(t, bi) {
+  // Hover over either chart to read the band under the pointer.
+  for (const id of ["wfNow", "wfCan"])
+    $(id).addEventListener("pointermove", (e) => {
+      const r = e.currentTarget.getBoundingClientRect(),
+        n = wfVis.b.length;
+      if (!n) return;
+      const i = Math.min(n - 1, Math.max(0, Math.floor(((e.clientX - r.left) / r.width) * n))),
+        f = wfVis.b[i];
+      $("wfReadout").textContent = `${hzText(f)} Hz · ${noteName(f)}`;
+    });
+  for (const id of ["wfNow", "wfCan"]) $(id).addEventListener("pointerleave", () => ($("wfReadout").textContent = ""));
+  function wfColour(t, bi, nb) {
     const m = $("wfColor").value;
     if (m === "grey") {
       const g = Math.round(20 + t * 235);
       return `rgb(${g},${g},${g})`;
     }
-    if (m === "rainbow") return `hsla(${Math.round((bi / (ISO.length - 1)) * 270)},80%,${Math.round(10 + t * 50)}%,1)`;
+    if (m === "rainbow") return `hsla(${Math.round((bi / Math.max(1, nb - 1)) * 270)},80%,${Math.round(10 + t * 50)}%,1)`;
     const h = 240 - 240 * t;
     return `hsl(${h},90%,${Math.round(12 + t * 45)}%)`;
   }
@@ -765,40 +845,69 @@ const RT_CONFIG = { demoProtection: false };
     const bins = an.frequencyBinCount,
       fd = new Float32Array(bins);
     an.getFloatFrequencyData(fd);
-    const hz = ctx.sampleRate / an.fftSize;
-    const lv = ISO.map((f) => {
-      const lo = Math.max(1, Math.floor(f / 1.1225 / hz)),
-        hi = Math.min(bins - 1, Math.max(lo, Math.ceil((f * 1.1225) / hz)));
-      let e = 0;
-      for (let i = lo; i <= hi; i++) e += 10 ** (fd[i] / 10);
-      return 10 * Math.log10(e + 1e-20);
+    const hz = ctx.sampleRate / an.fftSize,
+      N = +$("wfRes").value,
+      all = wfAll(N),
+      half = 2 ** (1 / (2 * N));
+    // Level of every band; a band narrower than one FFT bin is read off the interpolated spectrum instead.
+    const lvAll = all.map((f) => {
+      const flo = f / half,
+        fhi = f * half,
+        lo = Math.max(1, Math.floor(flo / hz)),
+        hi = Math.min(bins - 1, Math.ceil(fhi / hz));
+      if (hi - lo >= 1) {
+        let e = 0;
+        for (let i = lo; i <= hi; i++) e += 10 ** (fd[i] / 10);
+        return 10 * Math.log10(e + 1e-20);
+      }
+      const p = Math.min(bins - 2, Math.max(1, f / hz)),
+        i0 = Math.floor(p),
+        d = fd[i0] + (fd[i0 + 1] - fd[i0]) * (p - i0);
+      return d + 10 * Math.log10(Math.max(1e-3, (fhi - flo) / hz));
     });
-    const top = Math.max(...lv);
-    wfMax = Math.max(top, wfMax - 0.05);
+    wfMax = Math.max(Math.max(...lvAll), wfMax - 0.05);
     const rng = +$("wfRange").value;
+    // Track which bands carry sound, so Fit can drop the silent edges (slow decay keeps the view steady).
+    if (wfAct.length !== all.length) wfAct = all.map(() => 0);
+    lvAll.forEach((v, i) => {
+      const t = Math.max(0, Math.min(1, (v - (wfMax - rng)) / rng));
+      wfAct[i] = Math.max(t, wfAct[i] * 0.985);
+    });
+    const vw = wfView(),
+      key = [vw.N, vw.i0, vw.i1].join("|");
+    if (key !== wfKey) {
+      // Different bands or span on screen: the old rows no longer line up, so start the waterfall afresh.
+      if (wfKey) host.getContext("2d").clearRect(0, 0, host.width, host.height);
+      wfKey = key;
+    }
+    const lv = lvAll.slice(vw.i0, vw.i1 + 1);
+    wfVis = { b: all.slice(vw.i0, vw.i1 + 1) };
     for (const c of [host, $("wfNow")]) {
       const w = Math.round(c.clientWidth * (window.devicePixelRatio || 1));
       if (c.width !== w) c.width = w;
     }
+    wfDrawAxis(vw, host.clientWidth);
     const W = host.width,
       H = host.height,
       x = host.getContext("2d"),
-      bw = W / ISO.length;
+      nb = lv.length,
+      bw = W / nb;
     x.drawImage(host, 0, 0, W, H - 2, 0, 2, W, H - 2);
     lv.forEach((v, i) => {
       const t = Math.max(0, Math.min(1, (v - (wfMax - rng)) / rng));
-      x.fillStyle = wfColour(t, i);
+      x.fillStyle = wfColour(t, i, nb);
       x.fillRect(Math.floor(i * bw), 0, Math.ceil(bw), 2);
     });
     const n = $("wfNow"),
       y = n.getContext("2d"),
       NW = n.width,
-      NH = n.height;
+      NH = n.height,
+      gap = bw > 6 ? 1 : 0;
     y.clearRect(0, 0, NW, NH);
     lv.forEach((v, i) => {
       const t = Math.max(0, Math.min(1, (v - (wfMax - rng)) / rng));
-      y.fillStyle = $("wfColor").value === "heat" ? wfColour(t, i) : wfColour(0.85, i);
-      y.fillRect((i * NW) / ISO.length + 1, NH - t * NH, NW / ISO.length - 2, t * NH);
+      y.fillStyle = $("wfColor").value === "heat" ? wfColour(t, i, nb) : wfColour(0.85, i, nb);
+      y.fillRect(i * bw + gap, NH - t * NH, bw - gap * 2, t * NH);
     });
   }
   function bars() {

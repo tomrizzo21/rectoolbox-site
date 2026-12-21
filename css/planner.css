@@ -227,6 +227,12 @@ details.msel > summary {
   gap: 16px;
   margin-top: 12px;
 }
+.mmCharts .mmSec + .mmSec {
+  margin-top: 14px;
+}
+#mmFr {
+  cursor: help;
+}
 .mmPic {
   width: 100%;
   height: 380px;

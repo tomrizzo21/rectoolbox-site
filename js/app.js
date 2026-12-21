@@ -4972,7 +4972,7 @@ function polarSVG(pat) {
   const lobes = pat === "xy" ? [path(0.5, -45 * DEG), path(0.5, 45 * DEG)] : [path(PATS[pat] ?? 0.5, 0)];
   return `<svg viewBox="0 0 200 210" width="100%" style="max-width:240px" role="img" aria-label="${pat} polar pattern">${g}${lobes.map((d) => `<path d="${d}" fill="var(--mic)" fill-opacity=".18" stroke="var(--mic)" stroke-width="1.6"/>`).join("")}<text x="${c}" y="14" text-anchor="middle" font-size="10" fill="var(--mute)">front 0°</text><text x="${c}" y="207" text-anchor="middle" font-size="10" fill="var(--mute)">rear 180°</text></svg>`;
 }
-function frSVG(fr, published = true) {
+function frSVG(fr, published = true, caption = true) {
   if (!Array.isArray(fr) || fr.length < 2) return `<p class="m">No response data for this mic.</p>`;
   // ±15 dB, widened in 5 dB steps for strongly shaped mics (e.g. a scooped kick mic)
   const R = Math.max(15, Math.ceil(Math.max(...fr.map((p) => Math.abs(p[1]))) / 5) * 5),
@@ -4998,8 +4998,10 @@ function frSVG(fr, published = true) {
     d += (d ? "L" : "M") + x(f).toFixed(1) + " " + y(d0 + (d1 - d0) * s_).toFixed(1);
     if (f === end) break;
   }
-  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Approximate frequency response">${g}<path d="${d}" fill="none" stroke="${spPref().color === "muted" ? "var(--mute)" : spPref().color === "single" ? "var(--mic)" : "var(--red)"}" stroke-width="2"/></svg><p class="m" style="margin:2px 0 0">${published ? "Approximate shape from the published curve" : "Illustrative response estimate"}, not a measurement. The curve is shown only over its supplied frequency range.</p>`;
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Approximate frequency response">${g}<path d="${d}" fill="none" stroke="${spPref().color === "muted" ? "var(--mute)" : spPref().color === "single" ? "var(--mic)" : "var(--red)"}" stroke-width="2"/></svg>${caption ? `<p class="m" style="margin:2px 0 0">${published ? "Approximate shape from the published curve" : "Illustrative response estimate"}, not a measurement. The curve is shown only over its supplied frequency range.</p>` : ""}`;
 }
+// Source links stay in the data but are kept off the mic cards for now (Tom, 2026-12-21). Set true to show them again.
+const SHOW_CARD_SOURCES = false;
 function openMicInfo(k, row) {
   closeMicViewFull();
   let M = MODELS[k];
@@ -5018,7 +5020,7 @@ function openMicInfo(k, row) {
     });
   const dbRecord = row || dbFor(k);
   const verifiedResearch = dbRecord?.descriptionData || null;
-  const researchSources = (verifiedResearch?.sources || []).filter(url => /^https?:\/\//i.test(url))
+  const researchSources = !SHOW_CARD_SOURCES ? "" : (verifiedResearch?.sources || []).filter(url => /^https?:\/\//i.test(url))
     .map((url, index) => `<a href="${esc(url)}" target="_blank" rel="noopener">source ${index + 1}</a>`).join(" · ");
   const researchSection = verifiedResearch
     ? `<div class="mmSec">${verifiedResearch.description ? `<h4>Description</h4><p>${esc(verifiedResearch.description)}</p>` : ""}
@@ -5029,7 +5031,7 @@ function openMicInfo(k, row) {
     `<div class="mmHead"><div class="f1"><div class="m">${esc(M.brand)}</div><h2 id="mmTitle">${esc(M.model)}</h2>
   <div class="mt4"><span class="badge" style="background:var(--field);color:var(--ink)">${M.type}</span> <span class="m">Owned ${esc(M.n)}${I.micAdd[k] ? ` · +${I.micAdd[k]} to buy` : ""} · in use ${u}${assigned.length ? " (" + esc(assigned.join(", ")) + ")" : ""}</span></div></div>
   ${M.url ? `<a href="${M.url}" target="_blank" rel="noopener">Product page ↗</a>` : ""}<button data-mmclose aria-label="Close">✕</button></div>
-  <div class="mmGrid"><div><div class="mmPic" id="mmPic" title="Double-click the image or model to expand">${micImg(k, M)}</div><button type="button" class="chip" id="mmExpand" aria-label="Expand microphone photo or 3D model">Expand view</button><div id="mm3dShared" class="m" hidden></div>${typeof micModel3D === "object" && micModel3D.has(k) ? '<div class="row"><button class="chip" id="mm3dBtn" aria-pressed="false">3D model</button></div>' : ""}
+  <div class="mmGrid"><div><div class="mmPic" id="mmPic">${micImg(k, M)}</div><button type="button" class="chip" id="mmExpand" aria-label="Expand microphone photo or 3D model" hidden>Expand view</button><div id="mm3dShared" class="m" hidden></div>${typeof micModel3D === "object" && micModel3D.has(k) ? '<div class="row"><button class="chip" id="mm3dBtn" aria-pressed="false">3D model</button></div>' : ""}
    <div class="row"><label class="m ptr"><input type="file" id="mmPhoto" accept="image/*" style="display:none"><span class="chip">${inv().photos[k] ? "Replace photo" : "Add a photo"}</span></label>${inv().photos[k] ? '<button class="chip" id="mmPhotoDel">Remove</button>' : ""}</div>
    <div class="mmSec"><h4><label for="mmNotes">Your notes</label></h4><textarea id="mmNotes" rows="2" class="mmNotes" placeholder="Notes about this mic (kept with your gear; team members see them)">${esc(inv().notes[k] || "")}</textarea><h4>Retail price reference</h4><p>${micRetailFullHTML(dbFor(k) || row)}</p><h4>Options and switches</h4><p>${M.opts || "None"}</p>${(() => {
      const r = dbFor(k) || row;
@@ -5041,21 +5043,22 @@ function openMicInfo(k, row) {
      return `<h4>${head}</h4><p class="m">Sensitivity ${f(r.s, " mV/Pa", "s")} · max SPL ${f(r.x, " dB", "x")}${r.xp ? ` (${f(r.xp, " dB", "xp")} with pad)` : ""} · self-noise ${f(r.n, " dBA", "n")} · ${r.pw} · in production: ${r.prod}</p>${
        r.aka ? `<p class="m">Also listed as: ${esc(r.aka.join(", "))}</p>` : ""
      }${Object.keys(ap).length ? `<p class="m">≈ worked out from the maker's other figures (hover for how).</p>` : ""}${
-       r.src ? `<p class="m">Sources: ${r.src.map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener">${i + 1}</a>`).join(" · ")}</p>` : ""
+       r.src && SHOW_CARD_SOURCES ? `<p class="m">Sources: ${r.src.map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener">${i + 1}</a>`).join(" · ")}</p>` : ""
      }`;
    })()}</div></div>
-   <div class="mmSec"><h4>Polar pattern</h4><div>${pats.map((p) => `<button class="chip ${p === mmPat || pats.length === 1 ? "on" : ""}" data-mmpat="${p}">${p === "xy" ? "XY pair" : p}</button>`).join("")}</div>
-    <div id="mmPolar">${polarSVG(pats.length === 1 ? pats[0] : mmPat)}</div><p class="m">${M.pattern || ""}</p></div>
-   <div class="mmSec"><h4>Frequency response</h4>${frSVG((dbFor(k) || row || {}).fr || M.fr, !!(dbFor(k) || row || {}).fr)}${(() => {
+   <div class="mmSec" id="mmAbout">${researchSection}
+    ${[["Good for", M.best], ["Avoid", (M.avoid || "").replace(/\s*\([^)]*your note[^)]*\)/gi, "")], ["About it", M.ai]].filter(([, v]) => v && v !== "—").map(([h, v]) => `<h4>${h}</h4><p>${esc(v)}</p>`).join("")}</div>
+   <div class="mmCharts"><div class="mmSec"><h4>Polar pattern</h4><div>${pats.map((p) => `<button class="chip ${p === mmPat || pats.length === 1 ? "on" : ""}" data-mmpat="${p}">${p === "xy" ? "XY pair" : p}</button>`).join("")}</div>
+    <div id="mmPolar"${(M.pattern || "").length > 60 ? ` title="${esc(M.pattern)}"` : ""}>${polarSVG(pats.length === 1 ? pats[0] : mmPat)}</div>${(M.pattern || "").length > 60 ? "" : `<p class="m">${M.pattern || ""}</p>`}</div>
+   <div class="mmSec"><h4>Frequency response</h4>${(() => {
      const r = dbFor(k) || row;
-     return r && r.fr
-       ? `<p class="m">Approximate response from a published chart${r.frPat ? ` (${esc(r.frPat)})` : ""}, relative to 1 kHz. ${esc(r.frNote || '')} ${r.frSrc ? r.frSrc.map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener">source${r.frSrc.length > 1 ? " " + (i + 1) : ""}</a>`).join(" · ") : ""}</p>`
-       : M.fr ? `<p class="m">Illustrative response estimate; no manufacturer curve has been traced for this model.</p>` : "";
-   })()}
-    ${researchSection}
-    <h4>Good for</h4><p>${esc(M.best || "—")}</p>
-    <h4>Avoid</h4><p>${esc((M.avoid || "—").replace(/\s*\([^)]*your note[^)]*\)/gi, ""))}</p>
-    <h4>About it</h4><p>${esc(M.ai || "—")}</p></div></div>`;
+     if (r && r.fr) {
+       // The long provenance notes ride along as a tooltip on the chart instead of cluttering the card.
+       const tip = `Approximate shape from the published curve, not a measurement. The curve is shown only over its supplied frequency range. Approximate response from a published chart${r.frPat ? ` (${r.frPat})` : ""}, relative to 1 kHz. ${r.frNote || ""}`.replace(/\s+/g, " ").trim();
+       return `<div id="mmFr" title="${esc(tip)}">${frSVG(r.fr, true, false)}</div>`;
+     }
+     return frSVG(M.fr, false) + (M.fr ? `<p class="m">Illustrative response estimate; no manufacturer curve has been traced for this model.</p>` : "");
+   })()}</div></div></div>`;
   $("mmBox")
     .querySelectorAll("[data-mmpat]")
     .forEach(
@@ -5086,8 +5089,23 @@ function openMicInfo(k, row) {
       }
     };
   }
+  // Only offer to expand when there is something real to enlarge: a loaded photo or a 3D model, not the placeholder drawing.
+  const mmCanExpand = () => {
+    const pic = $("mmPic");
+    return !!pic && (pic.querySelector("canvas") || [...pic.querySelectorAll("img")].some(im => im.complete && im.naturalWidth > 0) || (typeof micModel3D === "object" && micModel3D.has(k)));
+  };
+  const mmSyncExpand = () => {
+    const pic = $("mmPic"), btn = $("mmExpand");
+    if (!pic || !btn) return;
+    const ok = !!mmCanExpand();
+    btn.hidden = !ok;
+    if (ok) pic.title = "Double-click the image or model to expand"; else pic.removeAttribute("title");
+  };
+  $("mmPic").addEventListener("load", mmSyncExpand, true);
+  new MutationObserver(mmSyncExpand).observe($("mmPic"), { childList: true });
+  mmSyncExpand();
   $("mmPic").addEventListener("dblclick", e => {
-    if (e.target.closest("img, svg, canvas")) { if ($("micViewFull").hidden) openMicViewFull(); else closeMicViewFull(); }
+    if (mmCanExpand() && e.target.closest("img, svg, canvas")) { if ($("micViewFull").hidden) openMicViewFull(); else closeMicViewFull(); }
   });
   $("mmExpand").onclick = openMicViewFull;
   $("mmNotes").onchange = () => setItemNote(k, $("mmNotes").value);
@@ -5582,7 +5600,7 @@ function renderDbGrid() {
         const label = x => x.replace(/^Good on /, "").replace(/^Good as /, "").replace(/ \([^)]*\)$/, "");
         const chips = list => list.map(x => `<span class="tag ${dbF.tags && dbF.tags.has(x) ? "on" : ""}" data-tagclick="${esc(x)}" title="${esc(x)}">${esc(label(x))}</span>`).join("");
         const model = MODELS[k] || modelFromDb(r);
-        return `<tr><td><button class="dbThumb" data-dbinfo="${index}" aria-label="Open ${esc(r.b)} ${esc(r.m)} mic card">${inv().photos[k] || DB_PHOTO_NAMES.has(photoName(k)) ? micImg(k, model) : micSil(model.type)}</button></td><td><button class="hb" data-dbinfo="${index}" aria-label="Info about ${esc(r.b)} ${esc(r.m)}">ⓘ</button></td><td>${esc(r.b)}</td><td><button class="dbModelLink" data-dbinfo="${index}">${esc(r.m)}</button>${r.aka ? `<div class="m" title="Also listed as">aka ${esc(r.aka.join(", "))}</div>` : ""}</td><td class="dbTagCell">${chips(tags.filter(x => !application(x) && x !== "Needs phantom power"))}</td><td class="dbTagCell">${chips(tags.filter(application))}</td><td class="dbPhantom">${/phantom/i.test(r.pw || "") && !/battery/i.test(r.pw || "") ? '<span title="Requires phantom power" aria-label="Requires phantom power">+48</span>' : ""}</td><td>${r.t}</td><td title="${r.p}">${r.p.length > 26 ? r.p.slice(0, 25) + "…" : r.p}</td><td>${r.s ?? "—"}</td><td>${r.x ?? "—"}${r.xp ? ` / ${r.xp}` : ""}</td><td>${r.pw}</td><td>${r.prod}</td><td title="${r.u}">${r.u.length > 30 ? r.u.slice(0, 29) + "…" : r.u}</td><td class="dbPriceCell">${micRetailHTML(r,prices)}</td><td>${own}${add ? ` <span class="badge">+${add}</span>` : ""}</td><td><button data-dbadd="${MICDB.indexOf(r)}">${own || add ? "+1" : "Add"}</button></td></tr>`;
+        return `<tr><td><button class="dbThumb" data-dbinfo="${index}" aria-label="Open ${esc(r.b)} ${esc(r.m)} mic card">${inv().photos[k] || DB_PHOTO_NAMES.has(photoName(k)) ? micImg(k, model) : micSil(model.type)}</button></td><td><button class="hb" data-dbinfo="${index}" aria-label="Info about ${esc(r.b)} ${esc(r.m)}">ⓘ</button></td><td>${esc(r.b)}</td><td><button class="dbModelLink" data-dbinfo="${index}">${esc(r.m)}</button>${r.aka ? `<div class="m" title="Also listed as">aka ${esc(r.aka.join(", "))}</div>` : ""}</td><td class="dbTagCell">${chips(tags.filter(x => !application(x) && x !== "Needs phantom power"))}</td><td class="dbTagCell">${chips(tags.filter(application))}</td><td class="dbPhantom">${/phantom/i.test(r.pw || "") && !/battery/i.test(r.pw || "") ? '<span title="Requires phantom power" aria-label="Requires phantom power">+48</span>' : ""}</td><td>${r.t}</td><td title="${r.p}">${r.p.length > 26 ? r.p.slice(0, 25) + "…" : r.p}</td><td>${r.s ?? "—"}</td><td>${r.x ?? "—"}${r.xp ? ` / ${r.xp}` : ""}</td><td>${r.pw}</td><td>${r.prod}</td><td title="${esc(r.u || "")}">${(r.u || "").length > 30 ? r.u.slice(0, 29) + "…" : esc(r.u || "")}</td><td class="dbPriceCell">${micRetailHTML(r,prices)}</td><td>${own}${add ? ` <span class="badge">+${add}</span>` : ""}</td><td><button data-dbadd="${MICDB.indexOf(r)}">${own || add ? "+1" : "Add"}</button></td></tr>`;
       })
       .join("") || `<tr><td colspan="17" class="m">No mics match. Clear a filter or try a shorter search.</td></tr>`;
   if (!rows.length) {
@@ -7771,6 +7789,7 @@ const UI_CHECKS = [
     "oDesk",
     "oRewire",
     "pbAnim",
+    "wfFit",
     "s3mic",
     "s3vol",
     "s3pick",
@@ -7780,6 +7799,10 @@ const UI_CHECKS = [
     "wfColor",
     "wfSpeed",
     "wfRange",
+    "wfRes",
+    "wfLo",
+    "wfHi",
+    "wfUnit",
     "spStyle",
     "spColor",
     "mtStyle",

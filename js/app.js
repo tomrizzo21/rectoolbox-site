@@ -3325,8 +3325,13 @@ function resizeGroup(G, a) {
       m.du *= nl / L;
     }
 }
+// Every redraw rebuilds the inspector, which would swap out the rotation slider under the pointer mid-drag (the drag
+// then stalls or drops). While the slider or its number box is in use, leave the inspector alone.
+let rotPointer = false, rotHoldUntil = 0;
+const rotHolding = () => rotPointer || performance.now() < rotHoldUntil;
 function renderSel() {
   const b = $("selBody");
+  if (sel && sel.t === "g" && rotHolding() && $("eR") && b.contains($("eR"))) return;
   const groups=window.plannerSelection?.groups() || [];
   if(groups.length > 1 && (!sel || (sel.t === 'g' && window.plannerSelection.has(sel.k)))) {
     b.innerHTML=`<b>${groups.length} sections selected</b><p class="m">Right-click a selected section for shared actions, or press Escape to clear.</p><div>${groups.map(g=>esc(g.l)).join('<br>')}</div>`;
@@ -3355,7 +3360,9 @@ function renderSel() {
     .map((s) => opt(s, G.shape, SHAPES[s].label))
     .join("")}</select>${G.shape === "custom" ? '<button id="eRedraw">Redraw</button>' : ""}</div>
   <label class="row"><input type="checkbox" id="eFreeRotation" ${G.freeRotation ? 'checked' : ''}> Keep rotation independent of director</label>
-  <div class="row"><span>Rotation</span><input type="range" id="eR" aria-label="Section rotation" min="-180" max="180" step="1" value="${G.rot || 0}"><span class="m" id="eRv">${Math.round(G.rot || 0)}° ${G.freeRotation ? 'fixed direction' : 'from facing the director'}</span></div>
+  <div class="row rotRow"><span>Rotation</span><input type="number" id="eRn" aria-label="Section rotation in degrees" min="-180" max="180" step="1" value="${Math.round(G.rot || 0)}"><span class="m">°</span></div>
+  <input type="range" id="eR" class="rotSlider" aria-label="Section rotation" min="-180" max="180" step="5" value="${Math.round(G.rot || 0)}">
+  <div class="m" id="eRv">${G.freeRotation ? 'Fixed direction' : 'Measured from facing the director'}; 0° is straight ahead, positive turns clockwise on the plan.</div>
   <div class="m">Footprint ${Math.round(area(G))} sq ft · ${mic.length} mic${mic.length === 1 ? "" : "s"} · ~${dB(near.tot).toFixed(0)} dB in the middle of the group</div>
   <div class="m mt6">Instrument spectrum</div>${specHTML(KIND[G.kind].bp, 36)}
   <div class="mt8"><b>Mics on this section</b>${
@@ -3528,15 +3535,34 @@ function renderSel() {
       draw();
       window.refreshPlannerScene3d?.();
     };
-    $("eFreeRotation").onchange = () => { setGroupFreeRotation(G, $("eFreeRotation").checked); heatDirty = true; draw(true); window.refreshPlannerScene3d?.(); };
-    $("eR").oninput = () => {
-      rotateGroup(G, +$("eR").value);
-      $("eRv").textContent = G.rot + (G.freeRotation ? "° fixed direction" : "° from facing the director");
+    $("eFreeRotation").onchange = () => { setGroupFreeRotation(G, $("eFreeRotation").checked); heatDirty = true; draw(true); window.refreshPlannerScene3d?.(); renderLists(); renderSel(); };
+    // Dragging only turns the section and repaints once a frame; the heat map and 3D scene (the slow parts) catch up
+    // when the hand pauses, so the slider keeps up with the pointer.
+    let rotFrame = 0, rotIdle = 0;
+    const turn = (value) => {
+      value = Math.max(-180, Math.min(180, Math.round(+value) || 0));
+      $("eR").value = value;
+      $("eRn").value = value;
+      rotateGroup(G, value);
+      rotHoldUntil = performance.now() + 400;
+      if (!rotFrame) rotFrame = requestAnimationFrame(() => { rotFrame = 0; draw(true); });
+      clearTimeout(rotIdle);
+      rotIdle = setTimeout(() => { heatDirty = true; draw(); window.refreshPlannerScene3d?.(); }, 160);
+    };
+    $("eR").onpointerdown = () => {
+      rotPointer = true;
+      window.addEventListener("pointerup", () => { rotPointer = false; rotHoldUntil = performance.now() + 150; }, { once: true });
+    };
+    $("eR").oninput = () => turn($("eR").value);
+    $("eRn").oninput = () => { if ($("eRn").value !== "" && $("eRn").value !== "-") turn($("eRn").value); };
+    $("eR").onchange = $("eRn").onchange = () => {
+      clearTimeout(rotIdle);
       heatDirty = true;
-      draw(true);
+      rotHoldUntil = 0;
+      rotPointer = false;
+      draw(); // rebuilds the inspector with the settled values
       window.refreshPlannerScene3d?.();
     };
-    $("eR").onchange = () => draw();
     $("eFace").onclick = () => {
       setGroupFreeRotation(G, false);
       rotateGroup(G, 0);
@@ -4546,6 +4572,15 @@ function syncKitMicControl() {
 function renderLists() {
   $("secList").innerHTML = st.groups.map(G => `<div class="secrow" data-side-section="${esc(G.k)}"><span class="sw" style="background:${KIND[G.kind].c}"></span>${esc(G.l)}<span class="m mla">${G.kitPart ? 'kit source' : G.n}</span></div>`).join('');
   $('kitSelectHelp').hidden = !st.groups.some(g => g.kitPart);
+  // One switch for every section's "keep rotation independent of the director" (drum-kit parts are always independent).
+  const turnable = st.groups.filter(g => !g.kitPart), freeAll = $('secFreeAll');
+  $('secFreeRow').hidden = !turnable.length;
+  freeAll.checked = turnable.length > 0 && turnable.every(g => g.freeRotation);
+  freeAll.indeterminate = turnable.some(g => g.freeRotation) && !freeAll.checked;
+  freeAll.onchange = () => {
+    turnable.forEach(g => setGroupFreeRotation(g, freeAll.checked));
+    heatDirty = true; draw(true); window.refreshPlannerScene3d?.(); renderLists(); renderSel();
+  };
   syncKitMicControl();
   $('secList').querySelectorAll('[data-side-section]').forEach(row => row.onclick = () => { sel={t:'g',k:row.dataset.sideSection}; showWin('inspector'); draw(true); });
   $("instrumentGrid").innerHTML = '<details class="panelHelp"><summary aria-label="Instrumentation grid help">ⓘ Help</summary><p class="m">Edit formation and spacing here. Player footprint is the space occupied by one person and their instrument.</p></details><div class="instrumentScrollTop" aria-label="Scroll instrumentation columns"><div></div></div><div class="tw"><table><thead><tr><th>Remove</th><th>Section</th><th>Players</th><th>Sq ft / player</th><th>Formation</th><th>Player footprint</th></tr></thead><tbody>' + st.groups

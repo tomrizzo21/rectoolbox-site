@@ -431,9 +431,55 @@
       ($('tCont').checked && (mode === 'tone' || mode === 'cover') ? ' · contours require direct sound, total sound or timing smear' : '') +
       (ax !== "off" ? " · wall slice uses its own colour range" : "") +
       ($("s3vol").checked ? " · 3D heat volume shown as translucent height layers" : "");
+    if (liveCanvas) setSlicesVisible(false);
     dirty = true;
     render();
   }
+  // Live (animated) heatmap while audio plays: the playback canvas becomes a floor texture, refreshed every frame.
+  let liveCanvas = null, liveTex = null, livePlane = null;
+  const setSlicesVisible = (on) => sliceObjs.forEach((o) => (o.visible = on));
+  window.planner3dLiveHeat = (canvas) => {
+    if (!scene || !R) return false;
+    if (!canvas) {
+      if (!liveCanvas) return true;
+      liveCanvas = null;
+      if (livePlane) {
+        scene.remove(livePlane);
+        livePlane.material.dispose();
+        livePlane = null;
+      }
+      if (liveTex) {
+        liveTex.dispose();
+        liveTex = null;
+      }
+      setSlicesVisible(true);
+      dirty = true;
+      render();
+      return true;
+    }
+    if (!liveTex || liveCanvas !== canvas) {
+      liveTex && liveTex.dispose();
+      liveCanvas = canvas;
+      liveTex = new THREE.CanvasTexture(canvas);
+      liveTex.magFilter = THREE.LinearFilter;
+      livePlane && livePlane.material.dispose();
+      livePlane = null;
+    }
+    if (!livePlane || !scene.children.includes(livePlane)) {
+      livePlane = new THREE.Mesh(
+        new THREE.PlaneGeometry(VMAX, UMAX - U0),
+        new THREE.MeshBasicMaterial({ map: liveTex, transparent: true, opacity: 0.94, side: THREE.DoubleSide, depthWrite: false }),
+      );
+      livePlane.rotation.x = -Math.PI / 2;
+      livePlane.position.set(VMAX / 2, 0.05, (UMAX + U0) / 2);
+      scene.add(livePlane);
+    }
+    liveTex.needsUpdate = true;
+    setSlicesVisible(false); // the still heatmap and its contours step aside, as they do in 2D
+    dirty = true;
+    render();
+    return true;
+  };
   function render() {
     if (!R || $("v3").hidden) return;
     if (measure3d && !measureMesh) makeMeasure();

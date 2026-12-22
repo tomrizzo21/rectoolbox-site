@@ -232,7 +232,7 @@
   <div id="layoutFitWarning" class="warn" role="status" hidden></div>
   <h4>Add a section</h4><div class="row"><input id="nsName" placeholder="Name, e.g. Altos" style="width:120px" aria-label="New section name"><select id="nsKind" aria-label="Instrument"></select><input id="nsN" type="number" min="1" value="5" style="width:56px" aria-label="Players"><button id="nsAdd">Add</button></div><div id="nsErr" class="err"></div>
   <div class="row"><button id="instrumentOpen">Edit instrumentation…</button></div>
-  <h4>Sections</h4><div id="kitSelectHelp" class="m" hidden><p>Mic markers can cover small drums. Temporarily hide them to select and move a kit piece.</p><button id="kitToggleMics">Hide mics while editing kit</button></div><div id="secList"></div>
+  <h4>Sections</h4><label class="row" id="secFreeRow" hidden><input type="checkbox" id="secFreeAll"> Keep every section's rotation independent of the director</label><div id="kitSelectHelp" class="m" hidden><p>Mic markers can cover small drums. Temporarily hide them to select and move a kit piece.</p><button id="kitToggleMics">Hide mics while editing kit</button></div><div id="secList"></div>
  </div>
  <div class="wc" data-win="mics">
   <details class="panelHelp"><summary aria-label="Mics help">ⓘ Help</summary><p class="m">Drag a spare microphone onto the 2D or 3D canvas. Click its name to add it at the default position; select it to adjust its settings. Touch users can add by clicking and then move it.</p></details>

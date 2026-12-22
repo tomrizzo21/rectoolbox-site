@@ -682,9 +682,14 @@ const RT_CONFIG = { demoProtection: false };
       act[k] += (target - act[k]) * (target > act[k] ? att : rel);
     }
   }
+  // In the 3D view the same animated canvas is shown as the floor texture (the 2D overlay is hidden there).
+  const live3d = (cv) => {
+    if (typeof window.planner3dLiveHeat === "function") window.planner3dLiveHeat(cv);
+  };
   function paint() {
     if (!$("pbAnim").checked) {
       $("liveHeat").hidden = true;
+      live3d(null);
       return;
     }
     buildBasis();
@@ -725,6 +730,7 @@ const RT_CONFIG = { demoProtection: false };
         img.data[px + 3] = LUT[li + 3];
       }
     x.putImageData(img, 0, 0);
+    live3d(uiView === "3d" ? cv : null);
   }
   /* ---------- waterfall (real fractional-octave levels from the analyser) ---------- */
   const ISO = [
@@ -737,8 +743,8 @@ const RT_CONFIG = { demoProtection: false };
     wfKey = "",
     wfAxisKey = "",
     wfAct = [],
-    wfFitLo = 0,
-    wfFitHi = 0,
+    wfFit = null, // the band span Fit last settled on, so small swings in what is playing do not keep re-zooming
+    wfHist = [], // newest first: each row is every band's 0..1 level, so a re-zoom can redraw the past instead of losing it
     wfVis = { b: [], lo: 0, hi: 0 };
   const noteName = (f) => {
     const m = Math.round(69 + 12 * Math.log2(f / 440));
@@ -776,6 +782,12 @@ const RT_CONFIG = { demoProtection: false };
       a = Math.max(i0, a - 1);
       z = Math.min(i1, z + 1);
       if (z - a >= 5) {
+        // Widen at once; narrow only for a clear change (3+ bands) and only until the sound moves back out again.
+        if (wfFit && wfFit.N === N) {
+          if (a >= wfFit.a && a - wfFit.a < 3) a = wfFit.a;
+          if (z <= wfFit.z && wfFit.z - z < 3) z = wfFit.z;
+        }
+        wfFit = { N, a, z };
         i0 = a;
         i1 = z;
       }
@@ -815,6 +827,7 @@ const RT_CONFIG = { demoProtection: false };
   $("wfClear").onclick = () => {
     const c = $("wfCan");
     c.getContext("2d").clearRect(0, 0, c.width, c.height);
+    wfHist = [];
   };
   // Hover over either chart to read the band under the pointer.
   for (const id of ["wfNow", "wfCan"])
@@ -836,6 +849,20 @@ const RT_CONFIG = { demoProtection: false };
     if (m === "rainbow") return `hsla(${Math.round((bi / Math.max(1, nb - 1)) * 270)},80%,${Math.round(10 + t * 50)}%,1)`;
     const h = 240 - 240 * t;
     return `hsl(${h},90%,${Math.round(12 + t * 45)}%)`;
+  }
+  // Repaint the whole scrolling history for the bands now on screen (after a zoom, a band-width change or a resize).
+  function wfRepaint(host, vw) {
+    const x = host.getContext("2d"),
+      nb = vw.i1 - vw.i0 + 1,
+      bw = host.width / nb;
+    x.clearRect(0, 0, host.width, host.height);
+    wfHist.forEach((row, r) => {
+      if (row.length !== vw.all.length) return;
+      for (let i = 0; i < nb; i++) {
+        x.fillStyle = wfColour(row[vw.i0 + i], i, nb);
+        x.fillRect(Math.floor(i * bw), r * 2, Math.ceil(bw), 2);
+      }
+    });
   }
   function waterfall() {
     const host = $("wfCan");
@@ -874,30 +901,35 @@ const RT_CONFIG = { demoProtection: false };
       wfAct[i] = Math.max(t, wfAct[i] * 0.985);
     });
     const vw = wfView(),
-      key = [vw.N, vw.i0, vw.i1].join("|");
-    if (key !== wfKey) {
-      // Different bands or span on screen: the old rows no longer line up, so start the waterfall afresh.
-      if (wfKey) host.getContext("2d").clearRect(0, 0, host.width, host.height);
-      wfKey = key;
-    }
-    const lv = lvAll.slice(vw.i0, vw.i1 + 1);
+      key = [vw.N, vw.i0, vw.i1].join("|"),
+      lv = lvAll.slice(vw.i0, vw.i1 + 1);
     wfVis = { b: all.slice(vw.i0, vw.i1 + 1) };
+    let redraw = key !== wfKey; // different bands or span on screen: repaint the past at the new zoom
+    wfKey = key;
     for (const c of [host, $("wfNow")]) {
       const w = Math.round(c.clientWidth * (window.devicePixelRatio || 1));
-      if (c.width !== w) c.width = w;
+      if (c.width !== w) {
+        c.width = w; // resizing blanks a canvas, so the history has to be painted again
+        redraw = true;
+      }
     }
+    wfHist.unshift(lvAll.map((v) => Math.max(0, Math.min(1, (v - (wfMax - rng)) / rng))));
+    wfHist.length = Math.min(wfHist.length, Math.ceil(host.height / 2) + 1);
+    if (redraw) wfRepaint(host, vw);
     wfDrawAxis(vw, host.clientWidth);
     const W = host.width,
       H = host.height,
       x = host.getContext("2d"),
       nb = lv.length,
       bw = W / nb;
-    x.drawImage(host, 0, 0, W, H - 2, 0, 2, W, H - 2);
-    lv.forEach((v, i) => {
-      const t = Math.max(0, Math.min(1, (v - (wfMax - rng)) / rng));
-      x.fillStyle = wfColour(t, i, nb);
-      x.fillRect(Math.floor(i * bw), 0, Math.ceil(bw), 2);
-    });
+    if (!redraw) {
+      x.drawImage(host, 0, 0, W, H - 2, 0, 2, W, H - 2);
+      lv.forEach((v, i) => {
+        const t = Math.max(0, Math.min(1, (v - (wfMax - rng)) / rng));
+        x.fillStyle = wfColour(t, i, nb);
+        x.fillRect(Math.floor(i * bw), 0, Math.ceil(bw), 2);
+      });
+    }
     const n = $("wfNow"),
       y = n.getContext("2d"),
       NW = n.width,
@@ -944,6 +976,7 @@ const RT_CONFIG = { demoProtection: false };
       $("liveHeat").hidden = true;
       $("gHeat").style.display = "";
       $("gCont").style.display = "";
+      live3d(null);
     }
   }
   function start() {
@@ -955,6 +988,7 @@ const RT_CONFIG = { demoProtection: false };
   }
   $("pbAnim").onchange = () => {
     if (!$("pbAnim").checked) {
+      live3d(null);
       $("liveHeat").hidden = true;
       $("gHeat").style.display = "";
       $("gCont").style.display = "";

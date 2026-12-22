@@ -398,6 +398,13 @@ body {
 #app > #statusbar {
   grid-row: 5;
 }
+/* The planner status bar (console badge, messages, XLR key) belongs to the planner group, not the standalone tools. */
+body:is([data-tool="guide"], [data-tool="processing"], [data-tool="room"], [data-tool="freq"], [data-tool="micdb"]) #statusbar {
+  display: none;
+}
+body:is([data-tool="guide"], [data-tool="processing"], [data-tool="room"], [data-tool="freq"], [data-tool="micdb"]) #app {
+  grid-template-rows: auto auto auto 1fr 0;
+}
 body:not([data-tool="planner"]) [data-planner-only],
 body:not([data-tool="planner"]) #toolbar,
 body:not([data-tool="planner"]) #workflow {
@@ -1078,6 +1085,18 @@ select {
 }
 input[type="range"] {
   width: 140px;
+}
+/* The rotation slider gets the full width of the panel on its own line: 360 degrees needs the room to be steerable. */
+input[type="range"].rotSlider {
+  display: block;
+  width: 100%;
+  margin: 0 0 6px;
+}
+.rotRow > span:first-child {
+  min-width: 64px;
+}
+.rotRow input[type="number"] {
+  width: 58px;
 }
 button {
   font: inherit;

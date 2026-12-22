@@ -5008,7 +5008,7 @@ function polarSVG(pat) {
   return `<svg viewBox="0 0 200 210" width="100%" style="max-width:240px" role="img" aria-label="${pat} polar pattern">${g}${lobes.map((d) => `<path d="${d}" fill="var(--mic)" fill-opacity=".18" stroke="var(--mic)" stroke-width="1.6"/>`).join("")}<text x="${c}" y="14" text-anchor="middle" font-size="10" fill="var(--mute)">front 0°</text><text x="${c}" y="207" text-anchor="middle" font-size="10" fill="var(--mute)">rear 180°</text></svg>`;
 }
 function frSVG(fr, published = true, caption = true) {
-  if (!Array.isArray(fr) || fr.length < 2) return `<p class="m">No response data for this mic.</p>`;
+  if (!Array.isArray(fr) || fr.length < 2) return `<p class="m">—</p>`;
   // ±15 dB, widened in 5 dB steps for strongly shaped mics (e.g. a scooped kick mic)
   const R = Math.max(15, Math.ceil(Math.max(...fr.map((p) => Math.abs(p[1]))) / 5) * 5),
     W = 300,
@@ -5063,7 +5063,7 @@ function openMicInfo(k, row) {
        ${researchSources ? `<p class="m">${researchSources}</p>` : ""}</div>`
     : "";
   $("mmBox").innerHTML =
-    `<div class="mmHead"><div class="f1"><div class="m">${esc(M.brand)}</div><h2 id="mmTitle">${esc(M.model)}</h2>
+    `<div class="mmHead"><button type="button" class="mmNav" id="mmPrev" aria-label="Previous microphone in the grid" title="Previous mic (←)" disabled>‹</button><button type="button" class="mmNav" id="mmNext" aria-label="Next microphone in the grid" title="Next mic (→)" disabled>›</button><div class="f1"><div class="m"><button type="button" class="mmBrandLink" id="mmBrand" title="Show only ${esc(M.brand)} mics in the grid">${esc(M.brand)}</button></div><h2 id="mmTitle">${esc(M.model)}</h2>
   <div class="mt4"><span class="badge" style="background:var(--field);color:var(--ink)">${M.type}</span> <span class="m">Owned ${esc(M.n)}${I.micAdd[k] ? ` · +${I.micAdd[k]} to buy` : ""} · in use ${u}${assigned.length ? " (" + esc(assigned.join(", ")) + ")" : ""}</span></div></div>
   ${M.url ? `<a href="${M.url}" target="_blank" rel="noopener">Product page ↗</a>` : ""}<button data-mmclose aria-label="Close">✕</button></div>
   <div class="mmGrid"><div><div class="mmPic" id="mmPic">${micImg(k, M)}</div><button type="button" class="chip" id="mmExpand" aria-label="Expand microphone photo or 3D model" hidden>Expand view</button><div id="mm3dShared" class="m" hidden></div>${typeof micModel3D === "object" && micModel3D.has(k) ? '<div class="row"><button class="chip" id="mm3dBtn" aria-pressed="false">3D model</button></div>' : ""}
@@ -5075,14 +5075,21 @@ function openMicInfo(k, row) {
      const ap = r.ap || {},
        f = (v, u, k) => (v == null ? "—" : ap[k] ? `<span title="${esc(ap[k])}">≈${v}${u}</span>` : v + u),
        head = r.vf ? `Specs (checked against the maker's specs, ${r.vf})` : "Specs (approx.)";
-     return `<h4>${head}</h4><p class="m">Sensitivity ${f(r.s, " mV/Pa", "s")} · max SPL ${f(r.x, " dB", "x")}${r.xp ? ` (${f(r.xp, " dB", "xp")} with pad)` : ""} · self-noise ${f(r.n, " dBA", "n")} · ${r.pw} · in production: ${r.prod}</p>${
+     return `<h4>${head}</h4><p class="m">Sensitivity ${f(r.s, " mV/Pa", "s")} · max SPL ${f(r.x, " dB", "x")}${r.xp ? ` (${f(r.xp, " dB", "xp")} with pad)` : ""} · self-noise ${f(r.n, " dBA", "n")} · ${/^unknown$/i.test(r.pw || "") || !r.pw ? "—" : r.pw} · in production: ${/^unknown$/i.test(r.prod || "") || !r.prod ? "—" : r.prod}</p>${
        r.aka ? `<p class="m">Also listed as: ${esc(r.aka.join(", "))}</p>` : ""
      }${Object.keys(ap).length ? `<p class="m">≈ worked out from the maker's other figures (hover for how).</p>` : ""}${
        r.src && SHOW_CARD_SOURCES ? `<p class="m">Sources: ${r.src.map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener">${i + 1}</a>`).join(" · ")}</p>` : ""
      }`;
    })()}</div></div>
    <div class="mmSec" id="mmAbout">${researchSection}
-    ${[["Good for", M.best], ["Avoid", (M.avoid || "").replace(/\s*\([^)]*your note[^)]*\)/gi, "")], ["About it", M.ai]].filter(([, v]) => v && v !== "—").map(([h, v]) => `<h4>${h}</h4><p>${esc(v)}</p>`).join("")}</div>
+    ${(() => {
+      // Skip any section whose text is already on the card (e.g. "Good for" repeating the documented applications).
+      const norm = s => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+      let seen = norm((verifiedResearch?.description || "") + " " + (verifiedResearch?.applications || []).join(" "));
+      return [["Good for", M.best], ["Avoid", (M.avoid || "").replace(/\s*\([^)]*your note[^)]*\)/gi, "")], ["About it", M.ai]]
+        .filter(([, v]) => { const n = norm(v); if (!v || v === "—" || !n || seen.includes(n)) return false; seen += " " + n; return true; })
+        .map(([h, v]) => `<h4>${h}</h4><p>${esc(v)}</p>`).join("");
+    })()}</div>
    <div class="mmCharts"><div class="mmSec"><h4>Polar pattern</h4><div>${pats.map((p) => `<button class="chip ${p === mmPat || pats.length === 1 ? "on" : ""}" data-mmpat="${p}">${p === "xy" ? "XY pair" : p}</button>`).join("")}</div>
     <div id="mmPolar"${(M.pattern || "").length > 60 ? ` title="${esc(M.pattern)}"` : ""}>${polarSVG(pats.length === 1 ? pats[0] : mmPat)}</div>${(M.pattern || "").length > 60 ? "" : `<p class="m">${M.pattern || ""}</p>`}</div>
    <div class="mmSec"><h4>Frequency response</h4>${(() => {
@@ -5144,6 +5151,25 @@ function openMicInfo(k, row) {
   });
   $("mmExpand").onclick = openMicViewFull;
   $("mmNotes").onchange = () => setItemNote(k, $("mmNotes").value);
+  // Brand link: back to the grid, filtered to this brand.
+  $("mmBrand").onclick = () => {
+    dbF.txt.b = M.brand;
+    const bi = document.querySelector('[data-f="b"]'); if (bi) bi.value = M.brand;
+    closeMicInfo();
+    showWin("micdb");
+    renderDbGrid();
+  };
+  // Previous / next follow the grid exactly as filtered and sorted right now.
+  {
+    const rows = dbRows(), at = rows.indexOf(dbRecord), prev = $("mmPrev"), next = $("mmNext");
+    if (at >= 0 && rows.length > 1) {
+      const go = step => { const r = rows[(at + step + rows.length) % rows.length]; openMicInfo(keyForDb(r), r); $("mmNext").focus(); };
+      prev.disabled = next.disabled = false;
+      prev.onclick = () => go(-1);
+      next.onclick = () => go(1);
+      mmNavStep = go;
+    } else mmNavStep = null;
+  }
   // Build the 3D view hidden in the background once the card has settled, so pressing "3D model" is instant
   if ($("mm3dBtn")) setTimeout(() => mmKey === k && !$("micModal").hidden && micModel3D.warmUp(k), 600);
   $("mmPhoto").onchange = () => {
@@ -5245,11 +5271,20 @@ function closeMicViewFull() {
   $("mmExpand")?.focus();
 }
 $("micViewFullClose").addEventListener("click", closeMicViewFull);
+let mmNavStep = null; // set by openMicInfo: step the card through the grid's current rows
+document.addEventListener("keydown", (e) => {
+  if (!mmNavStep || $("micModal").hidden || !$("micViewFull").hidden) return;
+  if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.target.closest && e.target.closest("input, textarea, select, [contenteditable]")) return;
+  e.preventDefault();
+  mmNavStep(e.key === "ArrowRight" ? 1 : -1);
+});
 function closeMicInfo() {
   closeMicViewFull();
   if (typeof micModel3D === "object") { micModel3D.close(); micModel3D.dropWarm(); }
   $("micModal").hidden = true;
   mmKey = null;
+  mmNavStep = null;
 }
 document.addEventListener(
   "keydown",
@@ -5402,11 +5437,12 @@ function micRetailHTML(r, values) {
   if (info.kind === "historical") {
     const old = info.old, title = `About $${amount} in ${MIC_PRICE_INDEX.asOf} dollars using ${MIC_PRICE_INDEX.name}; original price $${old.usd.toFixed(2)} in ${old.year}.`;
     const label = `<span class="dbPriceMain">${'$'.repeat(band)} ~$${amount} today</span><span class="dbPriceSub">Original $${old.usd.toFixed(2)} (${old.year})</span>`;
-    return `<span title="${esc(title)}">${micPriceSource(old.source, label) || label}</span>`;
+    return `<span title="${esc(title)}">${label}</span>`;
   }
-  const p = info.retail, title = `Retail: $${p.usd.toFixed(2)} per mic (rounded ~$${micRetailAmount(p)}) · checked ${p.date}${p.note ? ' · '+p.note : ''}`;
+  // Plain text in the grid; the price source link lives on the mic card.
+  const p = info.retail, title = `Retail: $${p.usd.toFixed(2)} per mic · checked ${p.date}${p.note ? ' · '+p.note : ''}`;
   const label = `${'$'.repeat(band)} <span class="m">($${p.usd.toFixed(2)})</span>`;
-  return /^https?:\/\//i.test(p.url || '') ? `<a href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(title)}" aria-label="${esc('$'.repeat(band)+' · '+title)}">${label}</a>` : `<span title="${esc(title)}">${label}</span>`;
+  return `<span title="${esc(title)}" aria-label="${esc('$'.repeat(band)+' · '+title)}">${label}</span>`;
 }
 function micRetailFullHTML(r) {
   const info = r && micPriceInfo(r);
@@ -5418,10 +5454,10 @@ function micRetailFullHTML(r) {
     return `<strong>About $${amount} in ${MIC_PRICE_INDEX.asOf} dollars per mic</strong><br><span class="m">${oldLine}. Adjusted using ${esc(MIC_PRICE_INDEX.name)} through ${MIC_PRICE_INDEX.asOf}; approximate purchasing-power comparison.</span><br>${source}${source ? ' · ' : ''}${cpi}`;
   }
   const p = info?.retail || (r && micRetail(r));
-  if(!p || !Number.isFinite(p.usd)) return `<span class="m">No sourced current price yet.${p?.note ? ' '+esc(p.note) : ''}${p?.date ? ' Checked '+esc(p.date)+'.' : ''}</span>${/^https?:\/\//i.test(p?.url || '') ? ` <a href="${esc(p.url)}" target="_blank" rel="noopener">Price research source</a>` : ''}`;
+  if(!p || !Number.isFinite(p.usd)) return `<span class="m">—${p?.note ? ' '+esc(p.note) : ''}${p?.date ? ' Checked '+esc(p.date)+'.' : ''}</span>${/^https?:\/\//i.test(p?.url || '') ? ` <a href="${esc(p.url)}" target="_blank" rel="noopener">Price research source</a>` : ''}`;
   const title=`${p.note ? p.note+' · ' : ''}checked ${p.date}`;
   const price=micPriceSource(p.url, `$${p.usd.toFixed(2)} per mic`);
-  return `${price || `$${p.usd.toFixed(2)} per mic`} <span class="m">(${esc(title)}; rounded ~$${micRetailAmount(p)} per mic)</span>`;
+  return `${price || `$${p.usd.toFixed(2)} per mic`} <span class="m">(${esc(title)})</span>`;
 }
 const dbF = { q: "", ownedOnly: false, hideDiscontinued: !!setting("mic.hideDiscontinued"), types: new Set(), txt: {}, min: {}, sel: {} };
 // tags: attributes that don't need their own column; picked like store filters and still searchable
@@ -5489,6 +5525,27 @@ function applyDbColumns() {
   });
   const empty = $("dbBody").querySelector("td[colspan]");
   if (empty) empty.colSpan = dbColumns.length - hidden.size;
+  applyDbWidths();
+}
+// Column widths the user dragged (px by column key); with none saved the table sizes itself as before.
+function applyDbWidths() {
+  const table = document.querySelector(".dbg"), saved = setting("mic.columnWidths") || {};
+  if (!table) return;
+  const ths = table.querySelectorAll("thead tr:first-child th");
+  if (!Object.keys(saved).length || ths.length !== dbColumns.length) {
+    table.classList.remove("sized"); table.style.width = "";
+    ths.forEach(th => { th.style.width = ""; });
+    return;
+  }
+  const hidden = dbHiddenColumns();
+  let total = 0;
+  dbColumns.forEach(([key], i) => {
+    const w = Math.max(30, Math.round(saved[key] || 90));
+    ths[i].style.width = w + "px";
+    if (!hidden.has(key)) total += w;
+  });
+  table.classList.add("sized");
+  table.style.width = total + "px";
 }
 function dbRows(skipTags, filters = dbF) {
   const q = filters.q.toLowerCase().replace(/\s+/g, "");
@@ -5704,6 +5761,7 @@ $('addMicModal').addEventListener('keydown', e => { if (e.key === 'Escape') { e.
   $("dbColumnsReset").addEventListener("click", () => {
     chooser.querySelectorAll("input").forEach(input => { input.checked = true; });
     settings.reset("mic.hiddenColumns");
+    settings.reset("mic.columnWidths");
     renderDbGrid();
   });
   const toggle = $("dbColumnsToggle"), panel = $("dbColumnsMenu");
@@ -5725,6 +5783,25 @@ $('addMicModal').addEventListener('keydown', e => { if (e.key === 'Escape') { e.
     headers[i].replaceChildren(button);
   });
   headers[2].setAttribute("aria-sort", "ascending");
+  // Drag the right edge of a header to resize that column; the widths are remembered.
+  headers.forEach((th, i) => {
+    const key = dbColumns[i][0], grip = document.createElement("span");
+    grip.className = "dbResize"; grip.setAttribute("aria-hidden", "true"); grip.title = "Drag to resize; double-click to reset all widths";
+    grip.addEventListener("click", e => e.stopPropagation());
+    grip.addEventListener("dblclick", () => { settings.reset("mic.columnWidths"); applyDbWidths(); });
+    grip.addEventListener("pointerdown", e => {
+      e.preventDefault(); e.stopPropagation();
+      const hidden = dbHiddenColumns(), widths = { ...(setting("mic.columnWidths") || {}) };
+      // First drag: freeze every visible column at its current width so only this one moves.
+      if (!Object.keys(widths).length) dbColumns.forEach(([k], j) => { if (!hidden.has(k)) widths[k] = headers[j].offsetWidth; });
+      const startX = e.clientX, start = widths[key] || th.offsetWidth;
+      grip.setPointerCapture(e.pointerId); grip.classList.add("on");
+      const move = ev => { widths[key] = Math.max(30, Math.round(start + ev.clientX - startX)); settings.set("mic.columnWidths", { ...widths }); applyDbWidths(); };
+      const up = () => { grip.classList.remove("on"); grip.removeEventListener("pointermove", move); grip.removeEventListener("pointerup", up); grip.removeEventListener("pointercancel", up); };
+      grip.addEventListener("pointermove", move); grip.addEventListener("pointerup", up); grip.addEventListener("pointercancel", up);
+    });
+    th.appendChild(grip);
+  });
   $('dbHideDiscontinued').checked = dbF.hideDiscontinued;
   $('dbHideDiscontinued').addEventListener('change', () => { dbF.hideDiscontinued = $('dbHideDiscontinued').checked; settings.set('mic.hideDiscontinued', dbF.hideDiscontinued); renderDbGrid(); });
   $('dbOwnedOnly').addEventListener('change', () => { dbF.ownedOnly = $('dbOwnedOnly').checked; renderDbGrid(); });

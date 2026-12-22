@@ -221,6 +221,41 @@ details.msel > summary {
   margin: 0;
   font-size: 20px;
 }
+.mmNav {
+  align-self: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  font-size: 22px;
+  line-height: 1;
+  border-radius: 50%;
+}
+.mmNav:disabled { opacity: 0.35; cursor: default; }
+.mmBrandLink {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline dotted;
+  cursor: pointer;
+}
+.mmBrandLink:hover, .mmBrandLink:focus-visible { color: var(--mic); text-decoration: underline; }
+.dbg th { position: relative; }
+.dbg th .dbResize {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 6px;
+  height: 100%;
+  cursor: col-resize;
+  user-select: none;
+  touch-action: none;
+}
+.dbg th .dbResize:hover, .dbg th .dbResize.on { background: var(--mic); opacity: 0.5; }
+.dbg.sized { table-layout: fixed; }
+.dbg.sized td, .dbg.sized th { overflow: hidden; text-overflow: ellipsis; }
+.dbg.sized .dbPriceCell { min-width: 0; }
 .mmGrid {
   display: grid;
   grid-template-columns: minmax(300px, 1.6fr) 1fr 1fr;

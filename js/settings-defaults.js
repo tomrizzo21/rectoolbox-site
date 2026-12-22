@@ -8,6 +8,7 @@ const RT_DEFAULTS = {
   "planner.selectionMode": "cursor", // cursor, hand, box, or freehand
   "planner.customInstruments": [], // reusable personal custom instrument presets
   "mic.hideDiscontinued": false, // hide mics known to be discontinued
+  "mic.columnWidths": {}, // Mic database column widths in px, by column key
   "mic.hiddenColumns": [], // optional Mic database columns hidden by the user
   "mic.ranking": { groups: {}, categories: {} }, // personal preferences; not team inventory
   "onboarding.welcomeDone": false, // the new-user welcome (js/onboarding.js) was answered or closed
